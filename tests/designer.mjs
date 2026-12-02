@@ -344,3 +344,25 @@ test('door-rack pantry separates the exterior, shelves, door storage and lower p
   assert.equal(plan.placed, 67);
   assert.equal(plan.unplaced.length, 0);
 });
+
+test('individual pantry dimensions drive shelf cuts, rack geometry and drawer faces independently', () => {
+  const m = item('larderStorage', {
+    pantryStorage: {
+      'sh0-0': { elevation: 935, depth: 374.65 },
+      'sh0-1': { elevation: 940 },
+      'rack-1-1-base': { elevation: 1200, depth: 100 },
+      'df0-0': { elevation: 130, height: 152.4 },
+    },
+  });
+  const { solids, panels, warnings } = buildModule(m);
+  assert.deepEqual(
+    solids.filter((s) => s.panelId === m.id + ':sh0-0').map((s) => [s.y, s.d]),
+    [[935, 374.65]],
+  );
+  assert.equal(panels.find((p) => p.key === 'sh0-0').height, 374.65);
+  assert.equal(panels.find((p) => p.key === 'rack-1-1-base').height, 100);
+  assert.equal(solids.find((s) => s.panelId === m.id + ':rack-1-1-lip').y, 1212.7);
+  assert.equal(panels.find((p) => p.key === 'df0-0').height, 152.4);
+  assert.equal(solids.find((s) => s.panelId === m.id + ':df0-0').y, 130);
+  assert.ok(warnings.some((w) => w.text.includes('overlaps another item')));
+});

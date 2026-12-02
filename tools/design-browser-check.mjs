@@ -326,7 +326,29 @@ export async function verifyDoorRackPantry(browser, url) {
     assert.equal(project.modules[0].type, 'larderStorage');
     assert.equal(project.parts.length, 67);
     if (output) await file.saveAs(output + '/Tall pantry with door racks.json');
-    console.log('PASS door-rack pantry with separately opening doors and drawers, cut plan and export');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-nav=designer]').click();
+    await page.getByRole('button', { name: 'Extend pantry drawers', exact: true }).click();
+    const before = await preview();
+    await page.locator('[data-section="Individual storage dimensions"] > summary').click();
+    await page.locator('[data-section="Shelves · column 1"] > summary').click();
+    const shelf = page.locator('[name="storage:sh0-0:depth"]');
+    await shelf.fill('14 3/4 in');
+    await page.getByText('Live preview · Apply changes to save').waitFor();
+    assert.notEqual(await preview(), before);
+    const persisted = () =>
+      page.evaluate(() => {
+        const ws = JSON.parse(localStorage.getItem('cubbie3d.workspace.v1'));
+        return ws.projects.find((p) => p.id === ws.activeId).modules[0].pantryStorage;
+      });
+    assert.equal(await persisted(), undefined);
+    await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
+    assert.equal((await persisted())['sh0-0'].depth, 374.65);
+    await page.reload();
+    await page.locator('[data-section="Individual storage dimensions"] > summary').click();
+    await page.locator('[data-section="Shelves · column 1"] > summary').click();
+    assert.equal(await shelf.inputValue(), '374.65');
+    console.log('PASS door-rack pantry, live fractional dimensions, saved cut geometry and export');
   } finally {
     await page.close();
   }

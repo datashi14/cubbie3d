@@ -400,14 +400,39 @@ export function buildModule(input) {
     usableD = D - backT - (insetBack ? m.backset : 0);
   const storagePantry = m.type === 'larderStorage';
   const drawerZone =
-    storagePantry && m.drawers > 0
+    storagePantry && (m.drawers > 0 || Object.values(m.cells ?? {}).some((cell) => cell?.drawers > 0))
       ? clamp(Number(m.pantryDrawerZone) || 660, 0, Math.max(0, boxH - 2 * t))
       : 0;
   const rackCount = storagePantry ? clamp(Math.floor(Number(m.pantryRackCount) || 0), 0, 8) : 0;
   const rackDepth = rackCount ? clamp(Number(m.pantryRackDepth) || 89, 25, 160) : 0;
+  const storage = m.pantryStorage ?? {};
+  const parseStorage = (key, defaults) =>
+    Object.fromEntries(
+      Object.entries(defaults).map(([field, value]) => [
+        field,
+        Number.isFinite(storage[key]?.[field]) ? storage[key][field] : value,
+      ]),
+    );
+  const deepestRack = rackCount
+    ? Math.max(
+        rackDepth,
+        ...Object.entries(storage)
+          .filter(([key]) => {
+            const match = /^rack-(\d+)-(\d+)-base$/.exec(key);
+            return match && Number(match[1]) < m.doors && Number(match[2]) < rackCount;
+          })
+          .map(([, dims]) => Number(dims?.depth) || 0),
+      )
+    : 0;
+  const storageChecks = [];
+  const describeStorage = (panel, group, defaults, checks) => {
+    if (!storagePantry || !panel) return;
+    panel.pantryStorage = { group, defaults };
+    storageChecks.push({ ...checks, name: panel.label, group });
+  };
   const doorZ = m.inset ? D - t : D;
   const shelfDepth = storagePantry
-    ? Math.min(usableD - 8, doorZ - backStart - backT - rackDepth - 25)
+    ? Math.min(usableD - 8, doorZ - backStart - backT - deepestRack - 25)
     : usableD - 8;
   const openAppliance = ['Dishwasher', 'Oven', 'Refrigerator'].includes(m.appliance);
   const emptyBay = m.appliance === 'Dishwasher';
@@ -539,9 +564,16 @@ export function buildModule(input) {
         );
       if (!openAppliance)
         for (let n = 0; n < shelves; n++) {
-          const y = leg + t + drawerZone + ((n + 1) * (available - drawerZone)) / (shelves + 1) - t / 2;
+          const shelfKey = 'sh' + c + '-' + n;
+          const defaults = {
+            elevation: leg + t + drawerZone + ((n + 1) * (available - drawerZone)) / (shelves + 1) - t / 2,
+            depth: shelfDepth,
+          };
+          const { elevation: y, depth } = storagePantry ? parseStorage(shelfKey, defaults) : defaults;
+          if (storagePantry && depth > shelfDepth + fitEpsilon)
+            addWarn('Shelf ' + (c + 1) + '.' + (n + 1) + ' projects into the door rack clearance');
           const shelf = board(
-            'sh' + c + '-' + n,
+            shelfKey,
             'Shelf ' + (c + 1) + '.' + (n + 1),
             'xz',
             cx,
@@ -549,9 +581,15 @@ export function buildModule(input) {
             backStart + backT,
             cell,
             t,
-            shelfDepth,
+            depth,
             { kind: 'shelf' },
           );
+          describeStorage(shelf, 'Shelves · column ' + (c + 1), defaults, {
+            y,
+            height: t,
+            min: leg + t + drawerZone,
+            max: H - t,
+          });
           if (!shelf) continue;
           shelf.sag = plateSag(cell, shelf.height, t, {
             load: m.load,
@@ -572,7 +610,7 @@ export function buildModule(input) {
               const isSide = sides.includes(post),
                 offsetY = isSide ? leg : leg + t,
                 offsetZ = isSide ? sideStart : backStart + backT;
-              for (const z of [backStart + backT + 37, backStart + backT + shelfDepth - 29])
+              for (const z of [backStart + backT + 37, backStart + backT + depth - 29])
                 drill(post, z - offsetZ, y - offsetY - 2.5, 5, Math.min(t - 2, 12), 'Shelf pin', face);
             }
           } else addHardware('BRACKET-S', 'Fixed shelf bracket', 4);
@@ -608,16 +646,19 @@ export function buildModule(input) {
           : [];
 
         for (let n = 0; n < drawers; n++) {
-          const y = leg + t + n * unit,
+          const frontKey = 'df' + c + '-' + n;
+          const defaults = { elevation: leg + t + n * unit + g / 2, height: Math.min(130, unit - 22) - g };
+          const dimensions = storagePantry ? parseStorage(frontKey, defaults) : defaults;
+          const y = storagePantry ? dimensions.elevation - g / 2 : leg + t + n * unit,
             slide = { slide: true, ...(storagePantry ? { pantryDrawer: true } : {}) },
             pantry = m.type === 'drawerPantry' || storagePantry,
             drawerFaceZ = storagePantry ? doorZ - 32 : pantry && m.inset ? D - t : D,
             drawerDepth = usableD - (D - drawerFaceZ),
             overlay = m.type === 'drawerPantry' && !m.inset ? t : 0,
             frontWidth = drawerWidth - g + 2 * overlay,
-            frontH = (storagePantry ? Math.min(130, unit - 22) : unit) - g - (m.handle === 'gola' ? 30 : 0);
-          board(
-            'df' + c + '-' + n,
+            frontH = storagePantry ? dimensions.height : unit - g - (m.handle === 'gola' ? 30 : 0);
+          const drawerFront = board(
+            frontKey,
             'Drawer front ' + (c + 1) + '.' + (n + 1),
             'xy',
             drawerX + g / 2 - overlay,
@@ -628,6 +669,12 @@ export function buildModule(input) {
             t,
             { ...front, motion: slide },
           );
+          describeStorage(drawerFront, 'Drawers · column ' + (c + 1), defaults, {
+            y: dimensions.elevation,
+            height: Math.max(frontH, 12 + t + Math.min(unit - 42, 115)),
+            min: leg + t,
+            max: leg + t + drawerZone - t,
+          });
           if (Object.hasOwn(drawerKits, m.runner)) {
             const kit = drawerKits[m.runner],
               nl = kit.lengths.filter((l) => l + kit.clearance <= drawerDepth).at(-1);
@@ -849,9 +896,13 @@ export function buildModule(input) {
         if (rackRun < rackCount * 70) addWarn('Door racks need more height above the drawer zone');
         else
           for (let row = 0; row < rackCount; row++) {
-            const ry = y + drawerZone + 42 + (row * rackRun) / rackCount;
-            const rz = z - rackDepth;
             const key = 'rack-' + n + '-' + row + '-';
+            const defaults = {
+              elevation: y + drawerZone + 42 + (row * rackRun) / rackCount,
+              depth: rackDepth,
+            };
+            const { elevation: ry, depth } = parseStorage(key + 'base', defaults);
+            const rz = z - depth;
             const opts = {
               kind: 'rack',
               motion,
@@ -859,7 +910,24 @@ export function buildModule(input) {
               color: m.frontColor,
               edges: [false, false, false, false],
             };
-            board(key + 'base', 'Door rack shelf', 'xz', rackX, ry, rz, rackWidth, rackT, rackDepth, opts);
+            const rack = board(
+              key + 'base',
+              'Door rack ' + (row + 1),
+              'xz',
+              rackX,
+              ry,
+              rz,
+              rackWidth,
+              rackT,
+              depth,
+              opts,
+            );
+            describeStorage(rack, 'Racks · door ' + (n + 1), defaults, {
+              y: ry,
+              height: rackT + 32,
+              min: y + drawerZone,
+              max: y + h,
+            });
             board(
               key + 'lip',
               'Door rack retaining rail',
@@ -885,7 +953,7 @@ export function buildModule(input) {
                 rz + rackT,
                 rackT,
                 32,
-                rackDepth - rackT,
+                depth - rackT,
                 opts,
               );
           }
@@ -1093,6 +1161,18 @@ export function buildModule(input) {
   }
   if (m.doors && m.drawers && !storagePantry)
     addWarn('Door leaves cover the drawer fronts. Verify access or remove a front set.');
+  for (const [i, part] of storageChecks.entries()) {
+    if (part.y < part.min - fitEpsilon || part.y + part.height > part.max + fitEpsilon)
+      addWarn(part.name + ' extends outside its storage zone');
+    if (
+      storageChecks
+        .slice(0, i)
+        .some(
+          (other) => other.group === part.group && rangesOverlap(other.y, other.height, part.y, part.height),
+        )
+    )
+      addWarn(part.name + ' overlaps another item in ' + part.group.toLowerCase());
+  }
   return { m, panels, solids, hardware, bought, warnings };
 }
 export function buildProject(project = {}) {

@@ -70,6 +70,26 @@ function checkedProject(p) {
   }
   for (const m of p.modules || []) {
     if (m.type === 'custom') checkComponents(m.components);
+    if (m.pantryStorage != null) {
+      const limits = { elevation: [0, 12000], depth: [25, 12000], height: [40, 12000] };
+      if (
+        !record(m.pantryStorage) ||
+        Object.keys(m.pantryStorage).length > 512 ||
+        Object.entries(m.pantryStorage).some(
+          ([key, dims]) =>
+            !/^(?:(?:sh|df)\d+-\d+|rack-\d+-\d+-base)$/.test(key) ||
+            !record(dims) ||
+            Object.entries(dims).some(
+              ([field, value]) =>
+                !Object.hasOwn(limits, field) ||
+                typeof value !== 'number' ||
+                !range(value, ...limits[field]) ||
+                (key.startsWith('rack-') && field === 'depth' && value > 160),
+            ),
+        )
+      )
+        problem('Invalid pantry storage dimensions.');
+    }
     if (
       m.cells &&
       (!record(m.cells) ||

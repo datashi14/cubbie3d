@@ -460,6 +460,11 @@ export function createView(canvas, data, options = {}) {
       Object.assign(cam, { yaw: -0.55, pitch: 0.3, zoom: 1, dx: 0, dy: 0 });
       paint();
     },
+    setData(next) {
+      data = next;
+      measurePoints = [];
+      paint();
+    },
     change(next) {
       Object.assign(options, next);
       if (!options.measure) measurePoints = [];

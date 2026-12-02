@@ -520,3 +520,20 @@
   justify-content: center;
   margin: 12px 0;
 }
+
+.ds-storage-row {
+  border: 0;
+  margin: 0 0 10px;
+  padding: 0;
+}
+.ds-storage-row legend {
+  color: var(--ink, #23463c);
+  font-weight: 650;
+}
+.ds-draft-status:empty {
+  display: none;
+}
+.ds-draft-status {
+  color: #385346;
+  font-size: 0.85rem;
+}

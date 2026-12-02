@@ -470,16 +470,42 @@ export function mountDesigner(el, ctx) {
       'Add feature',
     );
   }
+  function inspectorValues(m, form, submit = false) {
+    const inputs = [...form.querySelectorAll('input[data-length]')];
+    const numeric = [...form.querySelectorAll('input[type=number],input[data-length]')].map((n) => n.name);
+    const flags = [...form.querySelectorAll('input[type=checkbox]')].map((n) => n.name);
+    if (!(submit ? form.reportValidity() : form.checkValidity()))
+      throw Error('Finish entering a valid measurement.');
+    const values = new FormData(form);
+    for (const input of inputs) values.set(input.name, readLengthInput(input));
+    const result = fields(values, numeric, flags);
+    if (m.type === 'larderStorage') {
+      result.pantryStorage = structuredClone(m.pantryStorage ?? {});
+      for (const input of inputs.filter((input) => input.name.startsWith('storage:'))) {
+        const [, key, field] = input.name.split(':');
+        const row = (result.pantryStorage[key] ??= {});
+        const value = values.get(input.name);
+        if (value === '') delete row[field];
+        else row[field] = Number(value);
+        if (!Object.keys(row).length) delete result.pantryStorage[key];
+        delete result[input.name];
+      }
+    }
+    if (
+      getUnits() === 'in' &&
+      inputs.some((input) => input.value !== input.defaultValue || input.dataset.unitDraft)
+    )
+      result.cutPrecision = 'exact';
+    return result;
+  }
   function updateFields(m) {
-    const inspectorForm = el.querySelector('#ds-props');
-    if (!inspectorForm.reportValidity()) return;
-    const fs = lengthFormData(inspectorForm);
-    if (!fs) return;
-    const numeric = [...inspectorForm.querySelectorAll('input[type=number],input[data-length]')].map(
-      (n) => n.name,
-    );
-    const flags = [...inspectorForm.querySelectorAll('input[type=checkbox]')].map((n) => n.name);
-    const v = fields(fs, numeric, flags);
+    let v;
+    try {
+      v = inspectorValues(m, el.querySelector('#ds-props'), true);
+    } catch (error) {
+      msg(ctx, error.message);
+      return;
+    }
     if (furnitureTypes.includes(m.type)) {
       const error = frameError({ ...makeModule(m.type, m), ...v });
       if (error) {
@@ -506,15 +532,62 @@ export function mountDesigner(el, ctx) {
       return;
     }
 
-    if (
-      getUnits() === 'in' &&
-      [...inspectorForm.querySelectorAll('input[data-length]')].some(
-        (input) => input.value !== input.defaultValue || input.dataset.unitDraft,
-      )
-    )
-      v.cutPrecision = 'exact';
     record(() => Object.assign(m, v));
     msg(ctx, 'Cabinet updated');
+  }
+  function storageControls(model) {
+    const groups = new Map();
+    for (const panel of model.panels.filter((panel) => panel.pantryStorage)) {
+      const group = panel.pantryStorage.group;
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(panel);
+    }
+    const labels = { elevation: 'Bottom from cabinet floor', depth: 'Depth', height: 'Front height' };
+    return section(
+      'Individual storage dimensions',
+      '<p>Leave fields empty to use automatic measurements.</p>' +
+        [...groups]
+          .map(([group, panels]) =>
+            section(
+              group,
+              panels
+                .map(
+                  (panel) =>
+                    '<fieldset class="ds-storage-row"><legend>' +
+                    esc(panel.label) +
+                    '</legend>' +
+                    grid(
+                      ...Object.entries(panel.pantryStorage.defaults).map(
+                        ([field, size]) =>
+                          '<label class="ds-field">' +
+                          esc(labels[field] + ' · ' + getUnits()) +
+                          lengthInput(
+                            'storage:' + panel.key + ':' + field,
+                            model.m.pantryStorage?.[panel.key]?.[field],
+                            {
+                              min:
+                                field === 'depth'
+                                  ? panel.key.startsWith('rack-')
+                                    ? 25
+                                    : 80
+                                  : field === 'height'
+                                    ? 40
+                                    : 0,
+                              max: field === 'depth' && panel.key.startsWith('rack-') ? 160 : 12000,
+                              required: false,
+                              placeholder: 'Auto · ' + formatLength(size),
+                            },
+                          ) +
+                          '</label>',
+                      ),
+                    ) +
+                    '</fieldset>',
+                )
+                .join(''),
+            ),
+          )
+          .join(''),
+    );
   }
   function props(model) {
     const m = model.m;
@@ -733,6 +806,8 @@ export function mountDesigner(el, ctx) {
           ),
         ),
       ) +
+      (m.type === 'larderStorage' ? storageControls(model) : '') +
+      '<p class="ds-draft-status" role="status"></p>' +
       '<button type="submit" class="primary">Apply changes</button></form>' +
       '<div class="ds-stack">' +
       btn('preset', 'Save as preset') +
@@ -932,7 +1007,32 @@ export function mountDesigner(el, ctx) {
       '</div>'
     );
   }
+  let previewFrame;
+  function queuePreview(form) {
+    cancelAnimationFrame(previewFrame);
+    previewFrame = requestAnimationFrame(() => {
+      const m = active();
+      if (!view || !m || !form.isConnected) return;
+      const status = form.querySelector('.ds-draft-status');
+      try {
+        const draft = inspectorValues(m, form);
+        const preview = buildProject({
+          ...p,
+          modules: p.modules.map((v) => (v.id === m.id ? { ...v, ...draft } : v)),
+        });
+        view.setData(preview);
+        const warnings = preview.warnings.filter(
+          (w) => w.moduleId === m.id && !data.warnings.some((old) => old.text === w.text),
+        );
+        if (status)
+          status.textContent = warnings.length ? warnings[0].text : 'Live preview · Apply changes to save';
+      } catch (error) {
+        if (status) status.textContent = error.message;
+      }
+    });
+  }
   function draw() {
+    cancelAnimationFrame(previewFrame);
     if (view) {
       cam = { ...view.cam };
       view.dispose();
@@ -1061,11 +1161,13 @@ export function mountDesigner(el, ctx) {
         },
       });
       const form = el.querySelector('#ds-props');
-      if (form)
+      if (form) {
+        form.oninput = () => queuePreview(form);
         form.onsubmit = (e) => {
           e.preventDefault();
           updateFields(active());
         };
+      }
       const select = el.querySelector('#ds-part');
       if (select)
         select.onchange = () => {
@@ -1625,6 +1727,7 @@ export function mountDesigner(el, ctx) {
   window.addEventListener('keydown', shortcut);
   draw();
   function cleanup() {
+    cancelAnimationFrame(previewFrame);
     view?.dispose();
     el.onclick = null;
     window.removeEventListener('keydown', shortcut);
@@ -1658,6 +1761,8 @@ export function mountDesigner(el, ctx) {
         if (input.type === 'checkbox') input.checked = draft.checked;
       }
     }
+    const form = el.querySelector('#ds-props');
+    if (form && drafts.size) queuePreview(form);
     note('Dimensions in ' + (getUnits() === 'in' ? 'inches' : 'millimetres'));
     return true;
   };
