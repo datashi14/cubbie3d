@@ -287,3 +287,47 @@ export async function verifyDrawerPantry(browser, url) {
     await context.close();
   }
 }
+
+export async function verifyDoorRackPantry(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await page.goto(url);
+    await page.locator('#new-project').click();
+    const dialog = page.locator('dialog[open]');
+    const canvas = page.locator('canvas').first();
+    const preview = () => canvas.evaluate((c) => c.toDataURL());
+    const output = process.env.CUBBIE_PANTRY_OUTPUT;
+    await dialog.locator('[name=name]').fill('Tall pantry with door racks');
+    await dialog.locator('[name=layout]').selectOption('larderStorage');
+    await dialog.locator('[type=submit]').click();
+    await page.getByRole('heading', { name: 'Tall pantry with door racks', exact: true }).waitFor();
+    const closed = await preview();
+    if (output) await canvas.screenshot({ path: output + '/door-rack-pantry-closed.png' });
+    await page.getByRole('button', { name: 'Open fronts', exact: true }).click();
+    const opened = await preview();
+    assert.notEqual(opened, closed);
+    await page.getByRole('button', { name: 'Extend pantry drawers', exact: true }).click();
+    assert.notEqual(await preview(), opened);
+    if (output) await canvas.screenshot({ path: output + '/door-rack-pantry-open.png' });
+    await page.locator('[data-nav=review]').click();
+    await page.getByText('Every current cut-list piece fits on a sheet.').waitFor();
+    await page.getByText('The cut list matches the current drawing.').waitFor();
+    assert.equal(await page.locator('.review-section [data-focus]').count(), 1);
+    await page.locator('[data-nav=projects]').click();
+    await page
+      .locator('.op-card')
+      .filter({ hasText: 'Tall pantry with door racks' })
+      .locator('[data-action=project-menu]')
+      .click();
+    const saved = page.waitForEvent('download');
+    await dialog.locator('[data-action=export]').click();
+    const file = await saved;
+    const { project } = JSON.parse(await readFile(await file.path(), 'utf8'));
+    assert.equal(project.modules[0].type, 'larderStorage');
+    assert.equal(project.parts.length, 67);
+    if (output) await file.saveAs(output + '/Tall pantry with door racks.json');
+    console.log('PASS door-rack pantry with separately opening doors and drawers, cut plan and export');
+  } finally {
+    await page.close();
+  }
+}

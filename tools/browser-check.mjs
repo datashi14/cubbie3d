@@ -1,7 +1,7 @@
 // Optional browser acceptance suite. Launches its own loopback instance and empty DB.
 import assert from 'node:assert/strict';
 import { verifyUnits } from './units-browser-check.mjs';
-import { verifyDesign, verifyDrawerPantry } from './design-browser-check.mjs';
+import { verifyDesign, verifyDrawerPantry, verifyDoorRackPantry } from './design-browser-check.mjs';
 import { verifyShopOutputs } from './shop-browser-check.mjs';
 import { verifyCatalog } from './catalog-browser-check.mjs';
 import { spawn } from 'node:child_process';
@@ -105,6 +105,7 @@ try {
   await verifyUnits(browser, url);
   await verifyDesign(browser, url);
   await verifyDrawerPantry(browser, url);
+  await verifyDoorRackPantry(browser, url);
   await verifyCatalog(browser, url);
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   page.setDefaultTimeout(10000);

@@ -26,7 +26,7 @@ function contains(points, x, y) {
   }
   return v;
 }
-function vertices(s, open) {
+function vertices(s, open, pantryDrawers) {
   const { x, y, z, w, h, d, motion } = s;
   const ps = [
     [x, y, z],
@@ -38,9 +38,9 @@ function vertices(s, open) {
     [x + w, y + h, z + d],
     [x, y + h, z + d],
   ];
-  if (!motion || !open) return ps;
+  if (!motion || !open || (motion.pantryDrawer && !pantryDrawers)) return ps;
   if (motion.slide) return ps.map(([a, b, c]) => [a, b, c + open * (motion.travel ?? 230)]);
-  const ang = open * Math.PI * 0.48 * motion.sign,
+  const ang = open * Math.PI * ((motion.angle ?? 86.4) / 180) * motion.sign,
     cs = Math.cos(ang),
     sn = Math.sin(ang);
   return ps.map(([a, b, c]) => [
@@ -49,6 +49,30 @@ function vertices(s, open) {
     motion.z + (a - motion.hinge) * sn + (c - motion.z) * cs,
   ]);
 }
+// Smaller faces keep the painter order accurate where a tall door overlaps
+// shallow racks and interior shelves at different heights.
+function faceTiles(points, width, height) {
+  const cols = Math.ceil(width / 75),
+    rows = Math.ceil(height / 75);
+  const [a, b, c, d] = points;
+  const at = (u, v) =>
+    a.map((value, i) => (1 - v) * (value + (b[i] - value) * u) + v * (d[i] + (c[i] - d[i]) * u));
+  const tiles = [];
+  for (let y = 0; y < rows; y++)
+    for (let x = 0; x < cols; x++) {
+      tiles.push({
+        ps: [
+          at(x / cols, y / rows),
+          at((x + 1) / cols, y / rows),
+          at((x + 1) / cols, (y + 1) / rows),
+          at(x / cols, (y + 1) / rows),
+        ],
+        edges: [y === 0, x === cols - 1, y === rows - 1, x === 0],
+      });
+    }
+  return tiles;
+}
+
 function hue(material) {
   let hash = 0;
   for (const c of material ?? '') hash = (hash * 31 + c.charCodeAt(0)) | 0;
@@ -213,12 +237,12 @@ export function createView(canvas, data, options = {}) {
       for (const s of solids) {
         if (options.hiddenLayers?.includes(s.kind) || options.hiddenParts?.includes(s.panelId)) continue;
         if (
-          (options.section && ['front', 'back'].includes(s.kind)) ||
+          (options.section && ['front', 'back', 'rack'].includes(s.kind)) ||
           (options.section && s.kind === 'hardware' && s.motion)
         )
           continue;
         const panel = panels.find((p) => p.id === s.panelId);
-        const verts = vertices(s, options.open ?? 0).map((p) => worldPoint(m, p)),
+        const verts = vertices(s, options.open ?? 0, options.pantryDrawers).map((p) => worldPoint(m, p)),
           uv = verts.map(project);
         let color = options.byBoard && panel ? hue(panel.material) : s.color;
         if (options.sag && panel?.sag !== undefined)
@@ -229,13 +253,24 @@ export function createView(canvas, data, options = {}) {
             b = ps[1],
             d = ps[2];
           if ((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]) >= 0) continue;
-          polys.push({
-            ps,
-            depth: ps.reduce((n, p) => n + p[2], 0) / 4,
-            color: tint(color, colors[i]),
-            m,
-            s,
-          });
+          const colorOnFace = tint(color, colors[i]);
+          const next = verts[faces[i][1]];
+          const origin = verts[faces[i][0]],
+            opposite = verts[faces[i][3]];
+          const width = Math.hypot(...next.map((value, k) => value - origin[k]));
+          const height = Math.hypot(...opposite.map((value, k) => value - origin[k]));
+          const tiles =
+            m.type === 'larderStorage' && (width > 150 || height > 150)
+              ? faceTiles(ps, width, height)
+              : [{ ps }];
+          for (const tile of tiles)
+            polys.push({
+              ...tile,
+              depth: tile.ps.reduce((n, p) => n + p[2], 0) / 4,
+              color: colorOnFace,
+              m,
+              s,
+            });
         }
         if (options.measure) for (let k = 0; k < 8; k++) anchors.push({ world: verts[k], point: uv[k] });
       }
@@ -247,6 +282,19 @@ export function createView(canvas, data, options = {}) {
       c.closePath();
       c.fillStyle = f.color;
       c.fill();
+      if (f.edges) {
+        c.strokeStyle = f.color;
+        c.lineWidth = 0.6;
+        c.stroke();
+        c.beginPath();
+        for (const [i, edge] of f.edges.entries()) {
+          if (!edge) continue;
+          const a = f.ps[i],
+            b = f.ps[(i + 1) % 4];
+          c.moveTo(a[0], a[1]);
+          c.lineTo(b[0], b[1]);
+        }
+      }
       c.strokeStyle = f.s.panelId && f.s.panelId === options.part ? '#087a58' : '#5c574345';
       c.lineWidth = f.s.panelId && f.s.panelId === options.part ? 2.5 : 0.7;
       c.stroke();

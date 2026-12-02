@@ -38,6 +38,10 @@ const moduleFields = {
   apronHeight: dim,
   legInset: number(0, 600),
   blindWidth: dim,
+  pantryDrawerZone: number(200, 2000),
+  pantryRackCount: number(0, 8, true),
+  pantryRackDepth: number(25, 160),
+  pantryFrontStyle: enumeration('shaker', 'slab'),
   name: string(),
   width: dim,
   height: dim,
@@ -447,7 +451,7 @@ export function executeCommands(project, actions, workspace = {}) {
         break;
       }
       case 'add_cabinet': {
-        p.modules.push(makeModule(a.type, { x: nextX(), ...a }));
+        p.modules.push(makeModule(a.type, { x: nextX() + (a.type === 'larderStorage' ? 150 : 0), ...a }));
         break;
       }
       case 'edit_cabinet':
@@ -612,7 +616,7 @@ export function executeCommands(project, actions, workspace = {}) {
             if (['wall', 'hood', 'openUpper'].includes(m.type)) {
               m.y = r.wallHeight;
               m.height = r.upperHeight - r.wallHeight;
-            } else if (['larder', 'drawerPantry', 'fridge', 'pullout'].includes(m.type))
+            } else if (['larder', 'larderStorage', 'drawerPantry', 'fridge', 'pullout'].includes(m.type))
               m.height = r.upperHeight;
             else if (m.worktop !== 'none') m.height = r.workHeight - (m.topThickness ?? 30);
           }

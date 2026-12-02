@@ -317,3 +317,30 @@ test('tall pull-out pantry produces six real boxes, full travel, and a complete 
   assert.equal(inset.solids.find((s) => s.panelId === m.id + ':df0-0').z + m.thickness, m.depth);
   assert.equal(inset.panels.find((p) => p.key === 'df0-0').width, 568.325);
 });
+
+test('door-rack pantry separates the exterior, shelves, door storage and lower pull-outs', () => {
+  const m = item('larderStorage', { x: 150 });
+  const built = buildProject({ modules: [m] });
+  const { panels, solids } = built.modules[0];
+  assert.equal(panels.filter((p) => /^door\d/.test(p.key)).length, 2);
+  assert.equal(panels.filter((p) => p.key.startsWith('rack-') && p.key.endsWith('base')).length, 8);
+  assert.equal(panels.filter((p) => p.key.startsWith('sh')).length, 4);
+  const divider = solids.find((s) => s.panelId === m.id + ':pantry-divider-0');
+  const trays = solids.filter((s) => s.motion?.pantryDrawer);
+  assert.equal(trays.filter((s) => s.panelId?.includes(':df')).length, 3);
+  assert.ok(trays.every((s) => s.y + s.h <= divider.y && s.z + s.d < m.depth));
+  const rack = solids.find((s) => s.kind === 'rack');
+  assert.equal(rack.motion.angle, 105);
+  assert.ok(divider.z + divider.d < rack.z);
+  assert.equal(solids.filter((s) => s.decorative).length, 8);
+  assert.equal(
+    buildModule({ ...m, pantryFrontStyle: 'slab', pantryRackCount: 0 }).solids.filter(
+      (s) => s.kind === 'rack' || s.decorative,
+    ).length,
+    0,
+  );
+  assert.equal(built.warnings.length, 1);
+  const plan = optimize(toCutParts(built));
+  assert.equal(plan.placed, 67);
+  assert.equal(plan.unplaced.length, 0);
+});

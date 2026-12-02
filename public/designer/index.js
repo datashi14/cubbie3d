@@ -203,6 +203,7 @@ export function mountDesigner(el, ctx) {
     history = (p.designHistory ??= { undo: [], redo: [] });
   const modes = {
     open: false,
+    pantryDrawers: false,
     section: false,
     byBoard: false,
     dims: false,
@@ -434,7 +435,7 @@ export function mountDesigner(el, ctx) {
               if (['wall', 'openUpper', 'hood'].includes(m.type)) {
                 m.y = v.wallHeight;
                 m.height = v.upperHeight - v.wallHeight;
-              } else if (['larder', 'drawerPantry', 'fridge', 'pullout'].includes(m.type))
+              } else if (['larder', 'larderStorage', 'drawerPantry', 'fridge', 'pullout'].includes(m.type))
                 m.height = v.upperHeight;
               else if (m.worktop !== 'none') m.height = v.workHeight - (m.topThickness ?? 30);
             }
@@ -648,6 +649,24 @@ export function mountDesigner(el, ctx) {
         grid(
           num('sections', 'Columns', m.sections, 1, 8),
           num('shelves', 'Shelves per column', m.shelves, 0, 30),
+          m.type === 'larderStorage'
+            ? num('pantryDrawerZone', 'Lower drawer zone · mm', m.pantryDrawerZone, 200, 2000)
+            : '',
+          m.type === 'larderStorage' ? num('pantryRackCount', 'Racks per door', m.pantryRackCount, 0, 8) : '',
+          m.type === 'larderStorage'
+            ? num('pantryRackDepth', 'Door rack depth · mm', m.pantryRackDepth, 25, 160)
+            : '',
+          m.type === 'larderStorage'
+            ? sel(
+                'pantryFrontStyle',
+                'Door style',
+                [
+                  ['shaker', 'Shaker'],
+                  ['slab', 'Slab'],
+                ],
+                m.pantryFrontStyle,
+              )
+            : '',
           chk('adjustable', 'Shelves on pins', m.adjustable),
           chk('rail', 'Hanging rail', m.rail),
           chk('pullout', 'Pull-out insert', m.pullout),
@@ -905,6 +924,9 @@ export function mountDesigner(el, ctx) {
           ),
         )
         .join('') +
+      (p.modules.some((m) => m.type === 'larderStorage')
+        ? toggle('pantryDrawers', 'Extend pantry drawers', modes.open && modes.pantryDrawers)
+        : '') +
       btn('layers', 'Layers', 'layers') +
       btn('photoExport', 'Save PNG', 'download') +
       '</div>'
@@ -1313,6 +1335,22 @@ export function mountDesigner(el, ctx) {
     const action = target.dataset.d;
     if (!action) return;
     const m = active();
+    if (
+      action === 'pantryDrawers' ||
+      (action === 'open' && p.modules.some((m) => m.type === 'larderStorage'))
+    ) {
+      if (action === 'pantryDrawers') {
+        modes.pantryDrawers = !modes.pantryDrawers || !modes.open;
+        if (modes.pantryDrawers) modes.open = true;
+      } else {
+        modes.open = !modes.open;
+        if (!modes.open) modes.pantryDrawers = false;
+      }
+      el.querySelector('[data-d=open]')?.setAttribute('aria-pressed', String(modes.open));
+      el.querySelector('[data-d=pantryDrawers]')?.setAttribute('aria-pressed', String(modes.pantryDrawers));
+      view.change({ open: modes.open, pantryDrawers: modes.pantryDrawers });
+      return;
+    }
     if (Object.hasOwn(modes, action) && action !== 'hidden') {
       modes[action] = !modes[action];
       target.setAttribute('aria-pressed', String(modes[action]));

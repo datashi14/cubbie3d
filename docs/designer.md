@@ -69,3 +69,9 @@ Choose **Catalog → My designs → Custom furniture**. Enter the piece dimensio
 Choose **New project → Tall pantry with pull-out drawers** or add it from the kitchen catalog. The starting carcass is 24 × 84 × 23 in with six adjustable drawers, 3/4 in case stock and a 4 in toe kick. **Open fronts** shows the drawers extended by the modeled runner length. The cut plan includes the drawer boxes and separate fronts. Check the runner manufacturer's actual travel, mounting pattern and load rating, and anchor the tall cabinet to the wall.
 
 The assistant accepts `Build a tall kitchen cabinet with 5 pull-out drawers 24 x 84 x 23 in`.
+
+## Tall pantry with door racks
+
+Choose **New project → Tall pantry with door racks**. The photo-inspired starting design is a 36 × 84 × 24 in carcass, two full-height Shaker-style doors, four upper shelves, four racks per door and three concealed lower pull-outs. **Open fronts** reveals the shelves and racks. **Extend pantry drawers** also slides out the trays. The inspector lets you change the front style, drawer count, lower zone height, and the number and depth of door racks.
+
+The cut list includes door blanks, rack parts, drawer boxes and mounting-panel plies. The Shaker preview shows a recessed face and the drilling document records the style. Choose the door construction and verify machining with your supplier. Confirm wall anchorage, loaded-door hinge capacity, 105° opening, and slide clearance with the selected fittings.
