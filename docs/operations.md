@@ -15,6 +15,10 @@ Use **Projects** to start a named job, search by name, filter by material, or op
 
 Inventory quantities are entered by the operator. The estimator and band planner do not book consumption when previewing a job. Update the stock rows after cutting.
 
+## Cut from existing offcuts
+
+Save previously cut pieces under **Material stock → Add stock → Offcut**, with their measured dimensions, material and thickness. The cut planner reuses matching saved offcuts by default and fills any remaining demand with new sheets. Use **Limit to my stock** to restrict the plan to inventory. The material table and printout separate new sheets, full sheets in stock, and reused offcuts. Hatched space is leftover material within the current layout. The planner considers those rectangles while nesting, and recovered pieces become stock for later jobs.
+
 ## Estimates and supplier prices
 
 **Costing & offers → Job estimate** supports a manual cut list or a cabinet design. For a design, choose a single cabinet to inspect its bill. Area pricing uses the price of the first matching priced material in stock divided by its sheet area. The waste allowance increases board area. Edging uses the reel price per metre. Hardware uses the required pieces times the supplier’s per-piece price after discount. Purchased parts and paint can be priced through the supplier catalogue. Blank prices remain visible. A subtotal covers the priced items.

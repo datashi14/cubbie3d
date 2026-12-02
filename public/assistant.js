@@ -102,7 +102,7 @@ export function mountAssistant(el, ctx) {
         )
         .join(
           '',
-        )}</ol><p>${after.modules.length} cabinets · ${newPlan.placed} pieces placed · ${newPlan.sheets.length} sheets</p>${run.reports.map((r, i) => '<button type="button" data-report="' + i + '">Download ' + esc(r.name) + '</button>').join(' ')} ${run.changed ? '<button class="primary" id="apply-ai">Apply ' + (actions.length === 1 ? 'change' : actions.length + ' actions') + '</button>' : ''}</div>`;
+        )}</ol><p>${after.modules.length} cabinets · ${newPlan.placed} pieces placed · ${newPlan.fullSheets} full sheets · ${newPlan.offcutsUsed} offcuts</p>${run.reports.map((r, i) => '<button type="button" data-report="' + i + '">Download ' + esc(r.name) + '</button>').join(' ')} ${run.changed ? '<button class="primary" id="apply-ai">Apply ' + (actions.length === 1 ? 'change' : actions.length + ' actions') + '</button>' : ''}</div>`;
       for (const b of out.querySelectorAll('[data-report]'))
         b.onclick = () => {
           const r = run.reports[Number(b.dataset.report)];

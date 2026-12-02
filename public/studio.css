@@ -973,3 +973,14 @@ tr:last-child td {
 .review-section button {
   flex: none;
 }
+
+.supply-panel {
+  margin: 18px 0;
+}
+.blank-tip {
+  padding: 0 16px 12px;
+  color: #4a6055;
+}
+.canvas-top select {
+  min-width: 0;
+}

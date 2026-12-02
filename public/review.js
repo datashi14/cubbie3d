@@ -82,8 +82,10 @@ export function mountReview(el, ctx) {
     ' design items · ' +
     plan.placed +
     ' pieces placed · ' +
-    plan.sheets.length +
-    ' sheets</p></div></div><div class="review-grid">' +
+    plan.fullSheets +
+    ' full sheets · ' +
+    plan.offcutsUsed +
+    ' offcuts</p></div></div><div class="review-grid">' +
     section(
       'Drawing and cut list',
       stale

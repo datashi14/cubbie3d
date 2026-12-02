@@ -272,6 +272,7 @@ export const commands = {
       kerf: number(0, 100),
       strategy: enumeration('optimal', 'square', 'long'),
       useStock: flag,
+      reuseOffcuts: flag,
       band: optionalText(128),
     },
   ),
@@ -720,6 +721,9 @@ export function projectContext(p, stock = [], workspace = {}) {
     ),
     plan: {
       sheets: plan.sheets.length,
+      fullSheets: plan.fullSheets,
+      offcuts: plan.offcutsUsed,
+      newSheets: plan.newSheets,
       placed: plan.placed,
       unplaced: plan.unplaced.length,
       waste: plan.waste,

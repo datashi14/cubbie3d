@@ -9,6 +9,7 @@ export const defaultSettings = {
   strategy: 'optimal',
   material: 'Birch plywood',
   useStock: false,
+  reuseOffcuts: true,
 };
 const positive = (n) => Number.isFinite(Number(n)) && Number(n) > 0;
 const byArea = (a, b) => b.width * b.height - a.width * a.height;
@@ -45,7 +46,7 @@ function splitScore(free, strategy) {
     }),
   );
 }
-function bestSlot(sheet, p, s) {
+function bestSlot(sheet, p, s, splitBy) {
   let best;
   const rotations = [[p.width, p.height, false]];
   if (p.rotate && p.width !== p.height) rotations.push([p.height, p.width, true]);
@@ -54,7 +55,7 @@ function bestSlot(sheet, p, s) {
       if (w - rect.width > fitEpsilon || h - rect.height > fitEpsilon) continue;
       for (const split of alternatives(rect, w, h, s.kerf)) {
         const waste = area(rect) - w * h;
-        const shape = splitScore(split.free, s.strategy);
+        const shape = splitBy ? splitBy(split, s.strategy) : splitScore(split.free, s.strategy);
         if (!best || waste < best.waste || (waste === best.waste && shape > best.shape)) {
           best = { waste, shape, idx, rect, w, h, rotated, split };
         }
@@ -71,13 +72,14 @@ function baseSheet(material, thickness, s, stock) {
     width,
     height,
     stockId: stock?.id,
+    stockKind: stock?.kind,
     stockName: stock?.name,
     placements: [],
     free: [{ x: s.margin, y: s.margin, width: width - 2 * s.margin, height: height - 2 * s.margin }],
     cutLength: 0,
   };
 }
-function pack(parts, s, available, order) {
+function pack(parts, s, available, order, splitBy, preferOffcuts = false) {
   const sheets = [],
     unplaced = [],
     used = new Map();
@@ -85,36 +87,36 @@ function pack(parts, s, available, order) {
     let choice, target;
     for (const sh of sheets) {
       if (sh.material !== part.material || !sameLength(sh.thickness, part.thickness)) continue;
-      const candidate = bestSlot(sh, part, s);
+      const candidate = bestSlot(sh, part, s, splitBy);
       if (candidate && (!choice || candidate.waste < choice.waste)) {
         choice = candidate;
         target = sh;
       }
     }
-    if (!choice) {
-      const options = s.useStock
-        ? available.filter(
-            (r) =>
-              r.material === part.material &&
-              (!part.thickness || sameLength(r.thickness, part.thickness)) &&
-              (used.get(r.id) || 0) < r.qty,
-          )
-        : [null];
-      for (const stock of options) {
+    if (!choice || (preferOffcuts && target.stockKind !== 'offcut')) {
+      const stockOptions = available.filter(
+        (r) =>
+          (r.kind === 'offcut' || s.useStock) &&
+          (!choice || r.kind === 'offcut') &&
+          r.material === part.material &&
+          (!part.thickness || sameLength(r.thickness, part.thickness)) &&
+          (used.get(r.id) || 0) < r.qty,
+      );
+      if (!s.useStock && !choice) stockOptions.push(null);
+      for (const stock of stockOptions) {
         const sh = baseSheet(part.material, part.thickness, s, stock),
-          candidate = bestSlot(sh, part, s);
-        if (candidate) {
-          target = sh;
-          choice = candidate;
-          if (stock) used.set(stock.id, (used.get(stock.id) || 0) + 1);
-          break;
-        }
+          candidate = bestSlot(sh, part, s, splitBy);
+        if (!candidate) continue;
+        target = sh;
+        choice = candidate;
+        if (stock) used.set(stock.id, (used.get(stock.id) || 0) + 1);
+        sheets.push(sh);
+        break;
       }
-      if (!choice) {
-        unplaced.push(part);
-        continue;
-      }
-      sheets.push(target);
+    }
+    if (!choice) {
+      unplaced.push(part);
+      continue;
     }
     const { idx, rect, w, h, rotated, split } = choice;
     target.placements.push({
@@ -173,7 +175,10 @@ export function optimize(rows = [], settings = {}, stock = []) {
   const available = stock
     .filter(
       (r) =>
-        ['sheet', 'offcut'].includes(r.kind) && positive(r.width) && positive(r.height) && positive(r.qty),
+        (r.kind === 'sheet' ? s.useStock : r.kind === 'offcut' && (s.useStock || s.reuseOffcuts)) &&
+        positive(r.width) &&
+        positive(r.height) &&
+        positive(r.qty),
     )
     .sort((a, b) => (a.kind === 'offcut' ? 0 : 1) - (b.kind === 'offcut' ? 0 : 1) || area(a) - area(b));
   const compareScore = (a, b) => {
@@ -181,14 +186,27 @@ export function optimize(rows = [], settings = {}, stock = []) {
     return 0;
   };
   let best, score;
-  for (const order of [
+  const orders = [
     byArea,
     (a, b) => Math.max(b.width, b.height) - Math.max(a.width, a.height) || byArea(a, b),
     (a, b) => Math.min(b.width, b.height) - Math.min(a.width, a.height) || byArea(a, b),
-  ]) {
-    const trial = pack(parts, s, available, order);
+    (a, b) => b.width - a.width || b.height - a.height,
+    (a, b) => b.height - a.height || b.width - a.width,
+  ];
+  const attempts = orders.map((order) => ({ order }));
+  if (parts.length <= 300 && s.strategy === 'optimal') {
+    for (const order of orders.slice(0, 3)) {
+      attempts.push({ order, splitBy: (split) => -split.cut });
+      attempts.push({ order, splitBy: (split) => splitScore(split.free, 'square') });
+    }
+  }
+  if (available.some((row) => row.kind === 'offcut'))
+    for (const order of orders.slice(0, 3)) attempts.push({ order, preferOffcuts: true });
+  for (const { order, splitBy, preferOffcuts } of attempts) {
+    const trial = pack(parts, s, available, order, splitBy, preferOffcuts);
     const sizes = [
       trial.unplaced.length,
+      trial.sheets.filter((sh) => sh.stockKind !== 'offcut').length,
       trial.sheets.length,
       total(trial.sheets, area),
       -total(trial.sheets, (sh) => splitScore(sh.offcuts, s.strategy)),
@@ -207,6 +225,9 @@ export function optimize(rows = [], settings = {}, stock = []) {
   );
   return {
     sheets,
+    fullSheets: sheets.filter((sh) => sh.stockKind !== 'offcut').length,
+    offcutsUsed: sheets.filter((sh) => sh.stockKind === 'offcut').length,
+    newSheets: sheets.filter((sh) => !sh.stockId).length,
     unplaced,
     invalid,
     cutLength: total(sheets, (sh) => sh.cutLength),

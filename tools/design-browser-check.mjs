@@ -348,7 +348,36 @@ export async function verifyDoorRackPantry(browser, url) {
     await page.locator('[data-section="Individual storage dimensions"] > summary').click();
     await page.locator('[data-section="Shelves · column 1"] > summary').click();
     assert.equal(await shelf.inputValue(), '374.65');
-    console.log('PASS door-rack pantry, live fractional dimensions, saved cut geometry and export');
+    await page.locator('[data-nav=planner]').click();
+    const sheetSelect = page.locator('#sheet');
+    const rackOption = sheetSelect.locator('option').filter({ hasText: '12.7 mm' });
+    await sheetSelect.selectOption(await rackOption.getAttribute('value'));
+    await page.getByText(/A matching offcut at least/).waitFor();
+    await page.locator('[data-nav=stock]').click();
+    await page.locator('[data-action=new-stock]').click();
+    await dialog.locator('[name=kind]').selectOption('offcut');
+    for (const [field, value] of Object.entries({
+      name: 'Paint-grade MDF',
+      width: '1220',
+      height: '500',
+      thickness: '12.7',
+    }))
+      await dialog.locator('[name=' + field + ']').fill(value);
+    await dialog.locator('[type=submit]').click();
+    await page.locator('[data-nav=planner]').click();
+    await page.getByText('6 new · 0 from full-sheet stock · 1 offcut', { exact: true }).waitFor();
+    const rackSupply = page.locator('.supply-panel tr').filter({ hasText: '12.7 mm' });
+    assert.deepEqual(await rackSupply.locator('td').allTextContents(), [
+      'Paint-grade MDF',
+      '12.7 mm',
+      '0',
+      '0',
+      '1',
+    ]);
+    assert.match(await rackOption.textContent(), /^Offcut/);
+    console.log(
+      'PASS door-rack pantry, live fractional dimensions and cut plan using six new sheets plus a saved offcut',
+    );
   } finally {
     await page.close();
   }

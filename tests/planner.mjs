@@ -92,3 +92,46 @@ test('all strategies keep parts and offcuts non-overlapping and within the usabl
       }
     }
 });
+
+test('saved offcuts replace new sheets in a mixed plan and respect thickness and counts', () => {
+  const rows = [
+    panel('side', 70, 80, { thickness: 19.05 }),
+    panel('racks', 40, 30, { thickness: 12.7, qty: 2 }),
+  ];
+  const stock = [
+    { id: 'wrong', kind: 'offcut', material: 'Birch', width: 45, height: 65, thickness: 19.05, qty: 3 },
+    { id: 'right', kind: 'offcut', material: 'Birch', width: 45, height: 65, thickness: 12.7, qty: 1 },
+  ];
+  const plan = optimize(rows, settings, stock);
+  assert.deepEqual([plan.fullSheets, plan.newSheets, plan.offcutsUsed, plan.placed], [1, 1, 1, 3]);
+  assert.deepEqual(
+    plan.sheets.map((s) => s.stockId),
+    [undefined, 'right'],
+  );
+  assert.equal(plan.sheets[1].placements.length, 2);
+  assert.equal(optimize(rows, { ...settings, reuseOffcuts: false }, stock).newSheets, 2);
+  assert.equal(optimize(rows, { ...settings, useStock: true }, stock).unplaced.length, 1);
+});
+
+test('the door-rack pantry gets all its rack panels from a suitable half-inch offcut', async () => {
+  const { makeModule, buildProject, toCutParts } = await import('../public/designer/model.js');
+  const parts = toCutParts(buildProject({ modules: [makeModule('larderStorage')] }));
+  const baseline = optimize(parts);
+  assert.equal(baseline.placed, 67);
+  assert.equal(baseline.offcutsUsed, 0);
+  const withOffcut = optimize(parts, {}, [
+    {
+      id: 'rack-stock',
+      kind: 'offcut',
+      material: 'Paint-grade MDF',
+      thickness: 12.7,
+      width: 1220,
+      height: 500,
+      qty: 1,
+    },
+  ]);
+  assert.equal(withOffcut.newSheets, baseline.newSheets - 1);
+  assert.equal(withOffcut.placed, 67);
+  assert.equal(withOffcut.offcutsUsed, 1);
+  assert.equal(withOffcut.sheets.find((s) => s.stockId === 'rack-stock').placements.length, 32);
+});
