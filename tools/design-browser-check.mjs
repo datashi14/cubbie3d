@@ -375,9 +375,25 @@ export async function verifyDoorRackPantry(browser, url) {
       '1',
     ]);
     assert.match(await rackOption.textContent(), /^Offcut/);
-    console.log(
-      'PASS door-rack pantry, live fractional dimensions and cut plan using six new sheets plus a saved offcut',
-    );
+    await page.locator('[data-nav=designer]').click();
+    await page.getByRole('button', { name: 'Documents', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit shelves and drawers', exact: true }).click();
+    const count = page.locator('[data-storage-summary]');
+    assert.equal(await count.textContent(), '4 upper shelves + 1 fixed shelf above the drawers');
+    await page.getByRole('button', { name: 'Remove a shelf', exact: true }).click();
+    await page.getByText('3 upper shelves + 1 fixed shelf above the drawers', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Save shelf and drawer changes', exact: true }).click();
+    assert.equal(await count.textContent(), '3 upper shelves + 1 fixed shelf above the drawers');
+    await page.locator('[data-nav=review]').click();
+    await page.locator('[data-review=update]').click();
+    await page.getByRole('heading', { name: 'Cut planner', exact: true }).waitFor();
+    const after = await page.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem('cubbie3d.workspace.v1'));
+      return state.projects.find((p) => p.id === state.activeId);
+    });
+    assert.equal(after.parts.filter((r) => r.name.includes(' / Shelf 1.')).length, 3);
+    assert.equal(after.parts.filter((r) => r.name.endsWith('/ Shelf above drawers')).length, 1);
+    console.log('PASS pantry storage shortcut, five-to-four shelf edit and updated cut list');
   } finally {
     await page.close();
   }
@@ -436,15 +452,15 @@ export async function verifyRoomLayouts(browser, url) {
       .getByRole('button', { name: /Fitted wardrobe/ })
       .first()
       .click();
-    await page.getByText('Interior and joinery', { exact: true }).click();
+    await page.getByRole('button', { name: 'Edit shelves and drawers', exact: true }).click();
     const shelves = page.locator('#ds-props [name=shelves]');
     const original = Number(await shelves.inputValue());
     await page.getByRole('button', { name: 'Add a shelf', exact: true }).click();
     assert.equal(Number(await shelves.inputValue()), original + 1);
     await page.getByRole('button', { name: 'Remove a shelf', exact: true }).click();
     assert.equal(Number(await shelves.inputValue()), original);
-    await page.getByText('Doors and drawers', { exact: true }).click();
     await page.getByRole('button', { name: 'Add a drawer', exact: true }).click();
+    await page.getByText('Doors and drawers', { exact: true }).click();
     await page.locator('#ds-props [name=drawersBehindDoors]').check();
     await page.getByText('Door design', { exact: true }).click();
     await page.locator('#ds-props [name=doorStyle]').selectOption('shaker');

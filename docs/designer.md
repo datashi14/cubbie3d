@@ -87,7 +87,7 @@ A bed, sofa or armchair in **Catalog → Room furniture** is a movable reference
 
 ## Add shelves, drawers and door styles
 
-Use the **+** and **−** beside the drawer count in **Doors and drawers** and the shelf count in **Interior and joinery**. The counts apply per column. Use **Configure a column** for a different count in one column. **Drawers behind doors** puts pull-outs inside a cabinet with hinged doors. Use **Extend interior drawers** to see the installed trays.
+Select **Edit shelves and drawers** above the drawing or shop documents. Use **+** or **−** next to either count. The panel shows upper shelves and any fixed shelf above the drawers separately. Use **Save shelf and drawer changes** to commit the live preview. The counts apply per column. Use **Configure a column** for a different count in one column. **Drawers behind doors** puts pull-outs inside a cabinet with hinged doors. Use **Extend interior drawers** to see the installed trays.
 
 **Door design** switches between Slab and Shaker. Enter the Shaker border width and recess depth to preview the face and include the dimensions in the shop notes. The cut list specifies a door blank for each leaf. Plan the recess machining or order the finished doors separately.
 

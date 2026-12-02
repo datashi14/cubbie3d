@@ -581,7 +581,7 @@ export function buildModule(input) {
       const drawers = clamp(Math.floor(sections.drawers ?? m.drawers), 0, 20);
       const available = boxH - 2 * t;
       const railOn = sections.rail ?? m.rail;
-      if (internalDrawers && drawers > 0 && shelves > 0)
+      if (internalDrawers && drawers > 0 && shelves > 0 && m.drawerDivider !== false)
         board(
           'pantry-divider-' + c,
           'Shelf above drawers',

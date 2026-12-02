@@ -485,6 +485,24 @@ export function mountDesigner(el, ctx) {
       'Add feature',
     );
   }
+  function canEditStorage(m) {
+    return (
+      m && m.type !== 'custom' && !furnitureTypes.includes(m.type) && !Object.hasOwn(referenceTypes, m.type)
+    );
+  }
+  function shelfSummary(model) {
+    const upper = model.panels.filter((p) => /^sh\d+-\d+$/.test(p.key)).length;
+    const separators = model.panels.filter((p) => p.key.startsWith('pantry-divider-')).length;
+    return (
+      upper +
+      (upper === 1 ? ' upper shelf' : ' upper shelves') +
+      (separators
+        ? ' + ' +
+          separators +
+          (separators === 1 ? ' fixed shelf above the drawers' : ' fixed shelves above the drawers')
+        : '')
+    );
+  }
   function inspectorValues(m, form, submit = false) {
     const inputs = [...form.querySelectorAll('input[data-length]')];
     const numeric = [...form.querySelectorAll('input[type=number],input[data-length]')].map((n) => n.name);
@@ -494,6 +512,9 @@ export function mountDesigner(el, ctx) {
     const values = new FormData(form);
     for (const input of inputs) values.set(input.name, readLengthInput(input));
     const result = fields(values, numeric, flags);
+    if (canEditStorage(m) && Number(m.sections) === 1 && m.cells?.[0] && result.sections === 1) {
+      result.cells = { ...m.cells, 0: { ...m.cells[0], shelves: result.shelves, drawers: result.drawers } };
+    }
     if (m.type === 'larderStorage') {
       result.pantryStorage = structuredClone(m.pantryStorage ?? {});
       for (const input of inputs.filter((input) => input.name.startsWith('storage:'))) {
@@ -712,6 +733,35 @@ export function mountDesigner(el, ctx) {
         true,
       ) +
       section(
+        'Shelves and drawers',
+        '<p data-storage-summary>' +
+          esc(shelfSummary(model)) +
+          '</p>' +
+          grid(
+            quantity(
+              'shelves',
+              m.sections === 1 ? 'Upper shelves' : 'Shelves per column',
+              m.sections === 1 ? (m.cells?.[0]?.shelves ?? m.shelves) : m.shelves,
+              30,
+            ),
+            quantity(
+              'drawers',
+              m.sections === 1 ? 'Pull-out drawers' : 'Drawers per column',
+              m.sections === 1 ? (m.cells?.[0]?.drawers ?? m.drawers) : m.drawers,
+              20,
+            ),
+            m.type === 'larderStorage' || m.drawersBehindDoors
+              ? chk('drawerDivider', 'Keep fixed shelf above the drawers', m.drawerDivider !== false)
+              : '',
+          ) +
+          (m.sections > 1
+            ? '<p>Use “Configure a column” for a different shelf or drawer count in one column.</p>' +
+              btn('cell', 'Configure a column')
+            : '') +
+          '<button type="button" data-storage-save>Save shelf and drawer changes</button>',
+        m.type === 'larderStorage',
+      ) +
+      section(
         'Position',
         grid(
           num('x', 'X · mm', m.x, -12000),
@@ -756,7 +806,6 @@ export function mountDesigner(el, ctx) {
           num('pullSpacing', 'Pull fixing centres · mm', m.pullSpacing, 16, 600),
           num('gap', 'Front gap · mm', m.gap, 1, 20),
           chk('inset', 'Inset fronts', m.inset),
-          quantity('drawers', 'Drawers per column', m.drawers, 20),
           sel(
             'runner',
             'Runner system',
@@ -792,7 +841,6 @@ export function mountDesigner(el, ctx) {
         'Interior and joinery',
         grid(
           num('sections', 'Columns', m.sections, 1, 8),
-          quantity('shelves', 'Shelves per column', m.shelves, 30),
           m.type === 'larderStorage'
             ? num('pantryDrawerZone', 'Lower drawer zone · mm', m.pantryDrawerZone, 200, 2000)
             : '',
@@ -1090,6 +1138,8 @@ export function mountDesigner(el, ctx) {
           modules: p.modules.map((v) => (v.id === m.id ? { ...v, ...draft } : v)),
         });
         view.setData(preview);
+        const storage = form.querySelector('[data-storage-summary]');
+        if (storage) storage.textContent = shelfSummary(preview.modules.find((item) => item.m.id === m.id));
         const warnings = preview.warnings.filter(
           (w) => w.moduleId === m.id && !data.warnings.some((old) => old.text === w.text),
         );
@@ -1123,6 +1173,7 @@ export function mountDesigner(el, ctx) {
       data.parts.length +
       ' panel parts</p></div><div class="ds-actions">' +
       btn('add', 'Add cabinet', 'plus') +
+      (canEditStorage(model?.m) ? btn('storage', 'Edit shelves and drawers') : '') +
       btn('send', 'Send to cut plan', 'plan', 'class="primary" ' + (!data.parts.length ? 'disabled' : '')) +
       '</div></div>' +
       '<div class="ds-tabs">' +
@@ -1484,6 +1535,10 @@ export function mountDesigner(el, ctx) {
   el.onclick = (e) => {
     const target = e.target.closest('button');
     if (!target || !el.contains(target)) return;
+    if (target.hasAttribute('data-storage-save')) {
+      target.form.requestSubmit();
+      return;
+    }
     if (target.dataset.quantity) {
       const input = target.form.elements.namedItem(target.dataset.quantity);
       const delta = Number(target.dataset.step);
@@ -1565,6 +1620,26 @@ export function mountDesigner(el, ctx) {
     }
     try {
       switch (action) {
+        case 'storage': {
+          if (page !== 'Drawing' || inspector !== 'Cabinet') {
+            page = 'Drawing';
+            inspector = 'Cabinet';
+            part = null;
+            draw();
+          }
+          if (m.doors > 0 && !m.doorsDeferred && !modes.open) {
+            modes.open = true;
+            view.change({ open: true });
+            el.querySelector('[data-d=open]')?.setAttribute('aria-pressed', 'true');
+          }
+          const details = el.querySelector('[data-section="Shelves and drawers"]');
+          if (details) {
+            details.open = true;
+            details.scrollIntoView({ block: 'center' });
+            details.querySelector('input[name=shelves]').focus({ preventScroll: true });
+          }
+          return;
+        }
         case 'alignItems':
           return alignDialog();
         case 'saveArrangement':
