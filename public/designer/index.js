@@ -434,7 +434,8 @@ export function mountDesigner(el, ctx) {
               if (['wall', 'openUpper', 'hood'].includes(m.type)) {
                 m.y = v.wallHeight;
                 m.height = v.upperHeight - v.wallHeight;
-              } else if (['larder', 'fridge', 'pullout'].includes(m.type)) m.height = v.upperHeight;
+              } else if (['larder', 'drawerPantry', 'fridge', 'pullout'].includes(m.type))
+                m.height = v.upperHeight;
               else if (m.worktop !== 'none') m.height = v.workHeight - (m.topThickness ?? 30);
             }
         });

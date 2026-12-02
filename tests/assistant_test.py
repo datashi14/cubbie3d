@@ -41,6 +41,11 @@ class AssistantTests(unittest.TestCase):
         self.assertEqual(assistant.command('Add 3 shelves 24 3/4 x 12 in')[0]['args']['width'],628.65)
         self.assertRaises(ValueError, assistant.command,'Set kerf to 1/0 in')
 
+    def test_tall_drawer_pantry_quick_command(self):
+        args = assistant.command('Build a tall kitchen cabinet with 5 pull-out drawers 24 x 84 x 23 in')[0]['args']
+        self.assertEqual(args, {'type': 'drawerPantry', 'drawers': 5, 'width': 609.6, 'height': 2133.6, 'depth': 584.2})
+        self.assertEqual(assistant.command('Add a tall kitchen cabinet with pull-out draws')[0]['args'], {'type':'drawerPantry'})
+
     def test_model_wire_protocol(self):
         with HTTPServer(('127.0.0.1',0),LocalProvider) as server:
             thread=threading.Thread(target=server.handle_request);thread.start()

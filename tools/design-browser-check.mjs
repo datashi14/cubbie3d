@@ -223,3 +223,67 @@ export async function verifyDesign(browser, url) {
     await context.close();
   }
 }
+
+// A separate browser context makes the pantry safe to test alongside real local projects.
+export async function verifyDrawerPantry(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(9000);
+    const nav = (id) => page.locator('#sidebar [data-nav="' + id + '"]').click();
+    const dialog = page.locator('dialog[open]');
+    const project = () =>
+      page.evaluate(() => {
+        const state = JSON.parse(localStorage.getItem('cubbie3d.workspace.v1'));
+        return state.projects.find((p) => p.id === state.activeId);
+      });
+    await page.goto(url);
+    await page.locator('#new-project').click();
+    await dialog.locator('[name=name]').fill('Tall kitchen drawer pantry');
+    await dialog.locator('[name=layout]').selectOption('drawerPantry');
+    await dialog.locator('[type=submit]').click();
+    await page.locator('#measure-units').selectOption('in');
+    assert.equal(await page.locator('#ds-props input[name=height]').inputValue(), '84');
+    const canvas = page.locator('canvas').first();
+    const closed = await canvas.evaluate((c) => c.toDataURL());
+    await page.getByRole('button', { name: 'Open fronts', exact: true }).click();
+    await page.waitForFunction((image) => document.querySelector('canvas').toDataURL() !== image, closed);
+    if (process.env.CUBBIE_PANTRY_OUTPUT) {
+      await page.waitForFunction(
+        () => document.querySelector('button[data-d=open]')?.getAttribute('aria-pressed') === 'true',
+      );
+      await canvas.screenshot({ path: process.env.CUBBIE_PANTRY_OUTPUT + '/pantry-open.png' });
+    }
+    await nav('review');
+    await page.getByText('The cut list matches the current drawing.').waitFor();
+    await page.getByText('Every current cut-list piece fits on a sheet.').waitFor();
+    assert.equal((await project()).parts.length, 42);
+
+    await nav('projects');
+    const card = page.locator('.op-card').filter({ hasText: 'Tall kitchen drawer pantry' });
+    await card.locator('[data-action=project-menu]').click();
+    const saved = page.waitForEvent('download');
+    await dialog.locator('[data-action=export]').click();
+    const file = await saved;
+    const json = JSON.parse(await readFile(await file.path(), 'utf8'));
+    assert.equal(json.project.modules[0].type, 'drawerPantry');
+    if (process.env.CUBBIE_PANTRY_OUTPUT)
+      await file.saveAs(process.env.CUBBIE_PANTRY_OUTPUT + '/Tall kitchen drawer pantry.json');
+    await page.keyboard.press('Escape');
+
+    await page.locator('#new-project').click();
+    await dialog.locator('[name=name]').fill('Pantry AI test');
+    await dialog.locator('[type=submit]').click();
+    await nav('assistant');
+    await page
+      .locator('textarea')
+      .fill('Build a tall kitchen cabinet with 5 pull-out drawers 24 x 84 x 23 in');
+    await page.locator('#ask').click();
+    await page.locator('#apply-ai').click();
+    const pantry = (await project()).modules[0];
+    assert.deepEqual([pantry.type, pantry.drawers, pantry.height], ['drawerPantry', 5, 2133.6]);
+    console.log('PASS tall pantry preset, 3D drawer movement, cut plan, export and AI with five drawers');
+  } finally {
+    await context.close();
+  }
+}

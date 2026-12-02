@@ -4,6 +4,7 @@ import { executeCommands, projectContext } from './commands.js';
 import { optimize } from './optimizer.js';
 const last = new Map();
 const examples = [
+  'Add a tall kitchen cabinet with pull-out drawers',
   'Add an L-shaped kitchen',
   'Add a bookcase 900 × 1800 × 320 mm',
   'Add 3 shelves 24 3/4 × 12 in',

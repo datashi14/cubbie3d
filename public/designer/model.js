@@ -22,6 +22,7 @@ export const presets = {
   sink: ['Sink base', 800, 870, 560, 2, 0, 0],
   oven: ['Oven base', 600, 870, 580, 0, 0, 0],
   dishwasher: ['Dishwasher opening', 600, 870, 560, 1, 0, 0],
+  drawerPantry: ['Tall pantry with pull-out drawers', 609.6, 2133.6, 584.2, 0, 6, 0],
   larder: ['Tall pantry', 600, 2200, 580, 2, 0, 5],
   fridge: ['Fridge housing', 700, 2200, 650, 0, 0, 0],
   wall: ['Wall cabinet', 800, 720, 340, 2, 0, 2],
@@ -114,6 +115,9 @@ export function makeModule(type = 'base', values = {}) {
     pullSpacing: 96,
     paintRAL: '',
     sheen: 'Matt',
+    ...(type === 'drawerPantry'
+      ? { thickness: 19.05, backThickness: 6.35, legHeight: 101.6, plinth: true, gap: 3.175 }
+      : {}),
     ...(type === 'blindBase' ? { blindWidth: 620 } : {}),
     ...(furnitureTypes.includes(type)
       ? {
@@ -540,31 +544,41 @@ export function buildModule(input) {
         for (let n = 0; n < drawers; n++) {
           const y = leg + t + n * unit,
             slide = { slide: true },
+            pantry = m.type === 'drawerPantry',
+            drawerFaceZ = pantry && m.inset ? D - t : D,
+            drawerDepth = usableD - (D - drawerFaceZ),
+            overlay = pantry && !m.inset ? t : 0,
+            frontWidth = cell - g + 2 * overlay,
             frontH = unit - g - (m.handle === 'gola' ? 30 : 0);
           board(
             'df' + c + '-' + n,
             'Drawer front ' + (c + 1) + '.' + (n + 1),
             'xy',
-            cx + g / 2,
+            cx + g / 2 - overlay,
             y + g / 2,
-            D,
-            cell - g,
+            drawerFaceZ,
+            frontWidth,
             frontH,
             t,
             { ...front, motion: slide },
           );
           if (Object.hasOwn(drawerKits, m.runner)) {
             const kit = drawerKits[m.runner],
-              nl = kit.lengths.filter((l) => l + kit.clearance <= usableD).at(-1);
-            if (!nl || frontH < kit.height + 18) {
+              nl = kit.lengths.filter((l) => l + kit.clearance <= drawerDepth).at(-1);
+            if (
+              !nl ||
+              frontH < kit.height + 18 ||
+              cell - Math.max(kit.bottomAllowance, kit.backAllowance) < 1
+            ) {
               addWarn(m.runner + ' does not fit drawer ' + (n + 1));
               continue;
             }
+            if (pantry) slide.travel = nl;
             const bottomW = cell - kit.bottomAllowance,
               backW = cell - kit.backAllowance,
               bottomD = nl - kit.lengthAllowance,
               by = y + 12,
-              bz = D - bottomD;
+              bz = drawerFaceZ - bottomD;
             const exact = { kind: 'drawer', motion: slide, material: m.drawerMaterial };
             board(
               'db' + c + '-' + n,
@@ -605,7 +619,7 @@ export function buildModule(input) {
                 'Drawer pull',
                 cx + cell / 2 - m.pullSpacing / 2,
                 y + frontH * 0.72,
-                D + t,
+                drawerFaceZ + t,
                 m.pullSpacing + 4,
                 9,
                 14,
@@ -613,19 +627,20 @@ export function buildModule(input) {
               );
               addHardware('PULL', 'Bar pull', 1);
               for (const offset of [-m.pullSpacing / 2, m.pullSpacing / 2])
-                drill(f, (cell - g) / 2 + offset, frontH * 0.72, 5, t, 'Handle fixing');
+                drill(f, frontWidth / 2 + offset, frontH * 0.72, 5, t, 'Handle fixing');
             }
             continue;
           }
           const bw = cell - 26,
-            bd = Math.floor((usableD - 30) / 50) * 50,
+            bd = Math.floor((drawerDepth - 30) / 50) * 50,
             bh = Math.min(frontH - 25, 180);
-          if (bd < 200 || bh < 60) {
+          if (bd < 200 || bh < 60 || bw - 2 * t < 1) {
             addWarn('Drawer ' + (n + 1) + ' lacks runner or box clearance');
             continue;
           }
+          if (pantry) slide.travel = bd;
           const bx = cx + 13,
-            bz = D - bd,
+            bz = drawerFaceZ - bd,
             by = y + 12;
           board('db' + c + '-' + n, 'Drawer bottom', 'xz', bx, by, bz, bw, t, bd, {
             kind: 'drawer',
@@ -641,7 +656,7 @@ export function buildModule(input) {
             });
           for (const [k, z] of [
             ['B', bz],
-            ['F', D - t],
+            ['F', drawerFaceZ - t],
           ])
             board('de' + c + '-' + n + k, 'Drawer box end ' + k, 'xy', bx + t, by + t, z, bw - 2 * t, bh, t, {
               kind: 'drawer',
@@ -655,7 +670,7 @@ export function buildModule(input) {
             for (const setback of [37, Math.min(261, bd - 32)])
               drill(
                 post,
-                D - (external ? sideStart : backStart + backT) - setback,
+                drawerFaceZ - (external ? sideStart : backStart + backT) - setback,
                 y + 25 - (external ? leg : leg + t),
                 3,
                 Math.min(12, t - 2),
@@ -669,7 +684,7 @@ export function buildModule(input) {
               'Drawer pull',
               cx + cell / 2 - m.pullSpacing / 2,
               y + frontH * 0.72,
-              D + t,
+              drawerFaceZ + t,
               m.pullSpacing + 4,
               9,
               14,
@@ -678,7 +693,7 @@ export function buildModule(input) {
             addHardware('PULL', 'Bar pull', 1);
             const f = panels.find((v) => v.key === 'df' + c + '-' + n);
             for (const offset of [-m.pullSpacing / 2, m.pullSpacing / 2])
-              drill(f, (cell - g) / 2 + offset, frontH * 0.72, 5, t, 'Handle fixing');
+              drill(f, frontWidth / 2 + offset, frontH * 0.72, 5, t, 'Handle fixing');
           }
           if (m.handle === 'push') addHardware('OPEN', 'Push latch', 1);
         }
@@ -688,6 +703,8 @@ export function buildModule(input) {
         }
       }
     }
+    if (m.type === 'drawerPantry' && m.drawers > 0)
+      addWarn('Secure this cabinet to the wall and verify slide travel and load rating before use');
     if (m.pullout) addHardware('PULL-OUT', 'Pull-out pantry insert', 1);
   }
   const insert = m.inset ? t : 0;
@@ -949,7 +966,11 @@ export function buildProject(project = {}) {
     for (const s of modules[i].solids) {
       if (s.kind !== 'front' || !s.motion) continue;
       if (s.motion.slide) {
-        for (const x of [s.x, s.x + s.w]) points.push(worldPoint(m, [x, s.y + s.h / 2, s.z + 230]));
+        const travel = s.motion.travel;
+        const distances = travel ? [0.25, 0.5, 0.75, 1].map((fraction) => fraction * travel) : [230];
+        for (const distance of distances)
+          for (const x of [s.x, s.x + s.w, s.x + s.w / 2])
+            points.push(worldPoint(m, [x, s.y + s.h / 2, s.z + distance + (travel ? s.d : 0)]));
       } else {
         const pivot = s.motion.hinge;
         for (const fraction of [0.25, 0.5, 0.75, 1]) {

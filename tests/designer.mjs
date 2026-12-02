@@ -9,6 +9,7 @@ import {
   worldPoint,
   toCutParts,
 } from '../public/designer/model.js';
+import { optimize } from '../public/optimizer.js';
 import { plateSag } from '../public/designer/sag.js';
 import {
   drillingHtml,
@@ -18,13 +19,13 @@ import {
   drillGroups,
 } from '../public/designer/documents.js';
 const item = (type, opts) => makeModule(type, { id: 'test', ...opts });
-test('every cabinet preset generates integer dimensions, unique IDs and matching physical panels', () => {
+test('every cabinet preset generates positive dimensions, unique IDs and matching physical panels', () => {
   for (const type of Object.keys(presets)) {
     const model = buildModule(item(type, {}));
     const ids = new Set();
     for (const p of model.panels) {
-      assert.ok(Number.isInteger(p.width) && p.width > 0);
-      assert.ok(Number.isInteger(p.height) && p.height > 0);
+      assert.ok(Number.isFinite(p.width) && p.width > 0);
+      assert.ok(Number.isFinite(p.height) && p.height > 0);
       assert.ok(!ids.has(p.id));
       ids.add(p.id);
       assert.ok(model.solids.some((s) => s.panelId === p.id));
@@ -290,4 +291,29 @@ test('Simplex H88 uses the shared width allowance and back-on-bottom height', ()
   const bp = d.panels.find((p) => p.key === 'db0-0'),
     back = d.panels.find((p) => p.key === 'de0-0B');
   assert.deepEqual([bp.width, bp.height, back.width, back.height], [550, 470, 550, 63]);
+});
+
+test('tall pull-out pantry produces six real boxes, full travel, and a complete shop plan', () => {
+  const m = item('drawerPantry', {});
+  const result = buildProject({ modules: [m] });
+  const { panels, solids, hardware } = result.modules[0];
+  assert.equal(panels.filter((p) => p.key.startsWith('df')).length, 6);
+  assert.equal(panels.filter((p) => p.key.startsWith('db')).length, 6);
+  assert.equal(panels.filter((p) => p.key.startsWith('ds')).length, 12);
+  assert.equal(panels.filter((p) => p.key.startsWith('de')).length, 12);
+  assert.equal(hardware.filter((h) => h.sku === 'RUN-Side mount-500').length, 6);
+  assert.equal(hardware.filter((h) => h.sku.startsWith('HINGE') || h.sku === 'PULL-OUT').length, 0);
+  assert.equal(solids.filter((s) => s.motion?.travel === 500).length, 42);
+  assert.ok(panels.find((p) => p.key === 'l').holes.some((h) => h.kind === 'Runner pilot'));
+  assert.equal(result.warnings.length, 1);
+  assert.match(result.warnings[0].text, /Secure this cabinet to the wall/);
+  const plan = optimize(toCutParts(result));
+  assert.equal(plan.placed, 42);
+  assert.equal(plan.unplaced.length, 0);
+
+  const cramped = buildProject({ modules: [{ ...m, angle: 90 }], room: { width: 1000 } });
+  assert.match(cramped.warnings.at(-1).text, /strike a room wall/);
+  const inset = buildModule({ ...m, inset: true });
+  assert.equal(inset.solids.find((s) => s.panelId === m.id + ':df0-0').z + m.thickness, m.depth);
+  assert.equal(inset.panels.find((p) => p.key === 'df0-0').width, 568.325);
 });

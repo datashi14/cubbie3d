@@ -612,7 +612,8 @@ export function executeCommands(project, actions, workspace = {}) {
             if (['wall', 'hood', 'openUpper'].includes(m.type)) {
               m.y = r.wallHeight;
               m.height = r.upperHeight - r.wallHeight;
-            } else if (['larder', 'fridge', 'pullout'].includes(m.type)) m.height = r.upperHeight;
+            } else if (['larder', 'drawerPantry', 'fridge', 'pullout'].includes(m.type))
+              m.height = r.upperHeight;
             else if (m.worktop !== 'none') m.height = r.workHeight - (m.topThickness ?? 30);
           }
         }

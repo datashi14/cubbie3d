@@ -73,6 +73,20 @@ def command(prompt, unit='mm'):
     if request != text and request in layouts:
         return [{"tool": "add_assembly", "args": {"layout": layouts[request]}}]
     dims = r'\s*[x×]\s*'.join(['(' + LENGTH + ')'] * 3)
+    tall_drawers = re.fullmatch(
+        r'(?:tall (?:kitchen cabinet|pantry) with (?:(\d+) )?pull[ -]out draw(?:er)?s)(?:\s+' + dims + ')?',
+        request,
+    )
+    if tall_drawers and request != text:
+        args = {"type": "drawerPantry"}
+        if tall_drawers[1]:
+            count = int(tall_drawers[1])
+            if not 1 <= count <= 20:
+                raise ValueError("Enter between 1 and 20 drawers.")
+            args["drawers"] = count
+        if tall_drawers[2]:
+            args.update(zip(("width", "height", "depth"), lengths(tall_drawers.groups()[1:], unit)))
+        return [{"tool": "add_cabinet", "args": args}]
     match = re.fullmatch('(' + '|'.join(objects) + r')(?:\s+' + dims + ')?', request)
     if match and request != text:
         args = {"type": objects[match[1]]}

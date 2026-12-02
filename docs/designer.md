@@ -63,3 +63,9 @@ The suite uses Node's test runner with no external packages. The continuous-run 
 ## Make a piece from panels
 
 Choose **Catalog → My designs → Custom furniture**. Enter the piece dimensions and default stock in the inspector. The starting top is editable. Add a horizontal, side, or front panel and enter its face length, face width and position from the piece's left, floor and back. Each panel can inherit the piece's stock or specify a material and thickness. Changing the piece dimensions changes its design envelope. Panels retain their individually entered sizes and positions. **Before cutting** identifies panels outside that envelope. **Save as preset** makes the piece available for another project.
+
+## Tall pantry with pull-out drawers
+
+Choose **New project → Tall pantry with pull-out drawers** or add it from the kitchen catalog. The starting carcass is 24 × 84 × 23 in with six adjustable drawers, 3/4 in case stock and a 4 in toe kick. **Open fronts** shows the drawers extended by the modeled runner length. The cut plan includes the drawer boxes and separate fronts. Check the runner manufacturer's actual travel, mounting pattern and load rating, and anchor the tall cabinet to the wall.
+
+The assistant accepts `Build a tall kitchen cabinet with 5 pull-out drawers 24 x 84 x 23 in`.

@@ -39,7 +39,7 @@ function vertices(s, open) {
     [x, y + h, z + d],
   ];
   if (!motion || !open) return ps;
-  if (motion.slide) return ps.map(([a, b, c]) => [a, b, c + open * 230]);
+  if (motion.slide) return ps.map(([a, b, c]) => [a, b, c + open * (motion.travel ?? 230)]);
   const ang = open * Math.PI * 0.48 * motion.sign,
     cs = Math.cos(ang),
     sn = Math.sin(ang);

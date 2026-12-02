@@ -25,6 +25,7 @@ export const catalogGroups = {
     'hood',
     'fridge',
     'larder',
+    'drawerPantry',
     'pullout',
   ],
   'Closets & storage': [

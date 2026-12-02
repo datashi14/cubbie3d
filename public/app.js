@@ -108,6 +108,7 @@ function chooseProject() {
     ['', 'Blank drawing'],
     ['base', 'Base cabinet'],
     ['wall', 'Upper cabinet'],
+    ['drawerPantry', 'Tall pantry with pull-out drawers'],
     ['bookcase', 'Bookcase'],
     ['custom', 'Custom furniture'],
     ['diningTable', 'Dining table'],
