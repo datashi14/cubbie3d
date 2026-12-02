@@ -580,3 +580,58 @@ export async function verifyPantryLayouts(browser, url) {
     await page.close();
   }
 }
+
+export async function verifyBuyingList(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await page.goto(url);
+    await page.locator('#new-project').click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.locator('[name=name]').fill('Personal material budget');
+    await dialog.locator('[name=layout]').selectOption('splitPantry');
+    await dialog.locator('[type=submit]').click();
+    await page.locator('[data-nav=assistant]').click();
+    await page.locator('textarea').fill('How much will this cost?');
+    await page.locator('#ask').click();
+    const list = page.locator('.buying-panel');
+    await list.getByRole('heading', { name: 'Material buying list', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Download shopping_list.json', exact: true }).waitFor();
+    assert.equal(await page.locator('#apply-ai').count(), 0);
+    await list.locator('[name=area]').fill('02139');
+    await list.getByRole('button', { name: 'Set search area' }).click();
+    const row = list.getByRole('row').filter({ hasText: 'Paint-grade MDF' }).first();
+    const research = await row.getByRole('link', { name: 'Search prices' }).getAttribute('href');
+    assert.match(new URL(research).searchParams.get('q'), /Paint-grade MDF.*02139/);
+    assert.match(
+      await row.getByRole('link', { name: 'Nearby suppliers' }).getAttribute('href'),
+      /google\.com\/maps\/search/,
+    );
+    assert.equal((await page.getByText('Quote needed', { exact: true }).count()) > 0, true);
+    await row.getByRole('button', { name: 'Enter quote' }).click();
+    await dialog.locator('[name=supplier]').fill('Sample neighborhood lumberyard');
+    await dialog.locator('[name=price]').fill('42.50');
+    await dialog.locator('[name=url]').fill('https://example.test/mdf');
+    await dialog.getByRole('button', { name: 'Save quote' }).click();
+    await row.getByText('Local quote', { exact: false }).waitFor();
+    assert.match(await row.innerText(), /\$42\.50/);
+    await page.reload();
+    await page.locator('#buying-list').click();
+    assert.equal(await list.locator('[name=area]').inputValue(), '02139');
+    assert.equal(
+      await row.getByRole('link', { name: 'Sample neighborhood lumberyard' }).getAttribute('href'),
+      'https://example.test/mdf',
+    );
+    const popupPromise = page.waitForEvent('popup');
+    await list.getByRole('button', { name: 'Print buying list', exact: true }).click();
+    const popup = await popupPromise;
+    await popup.getByRole('heading', { name: 'Material buying list' }).waitFor();
+    const pdf = await popup.pdf();
+    assert.match(pdf.subarray(0, 5).toString(), /%PDF-/);
+    await popup.close();
+    await page.setViewportSize({ width: 390, height: 840 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    console.log('PASS AI material budget, location-aware links, USD quote persistence and printout');
+  } finally {
+    await page.close();
+  }
+}

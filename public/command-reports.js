@@ -1,3 +1,4 @@
+import { buildBuyingList } from './shopping-list.js';
 // Reports consume the same geometry, stock allocator and document generators as the editors.
 import { buildProject } from './designer/model.js';
 import { drillingHtml, stoneHtml, routerFile, elevationSvg } from './designer/documents.js';
@@ -64,6 +65,13 @@ export function projectReport(p, args, workspace = {}) {
         .filter((r) => r.sag !== undefined)
         .map((r) => ({ part: r.name, estimatedSag: r.sag, span: r.width })),
     });
+  if (kind === 'shopping_list')
+    return summary(
+      buildBuyingList(
+        id ? { ...p, modules: scoped.modules.map(({ m }) => m), parts: p.parts.filter(includes) } : p,
+        workspace,
+      ),
+    );
   if (kind === 'estimate') {
     const bom =
       !id && (p.costSource === 'plan' || !p.modules.length)

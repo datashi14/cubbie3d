@@ -176,7 +176,8 @@
       "tests/assistant_test.py",
       "tests/mcp.mjs",
       "tests/advanced-commands.mjs",
-      "tests/custom-workflow.mjs"
+      "tests/custom-workflow.mjs",
+      "tests/shopping-list.mjs"
     ],
     "tasks": [
       [
@@ -202,6 +203,10 @@
       [
         "done",
         "Insert complete furniture arrangements, choose measured stock, and edit custom panels via AI tools. Interpret fractional inches and explicit units in quick commands."
+      ],
+      [
+        "done",
+        "Use AI or the local assistant to prepare a material buying list with whole-pack USD costs, local supplier search links and dated quotes."
       ],
       [
         "next",

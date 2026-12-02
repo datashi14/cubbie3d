@@ -321,6 +321,7 @@ export const commands = {
         'cut_plan',
         'edge_stock',
         'estimate',
+        'shopping_list',
         'drilling_cards',
         'stone_order',
         'elevation',

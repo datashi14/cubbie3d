@@ -8,6 +8,7 @@ import {
   verifyRoomLayouts,
   verifyDoorReadyBase,
   verifyPantryLayouts,
+  verifyBuyingList,
 } from './design-browser-check.mjs';
 import { verifyShopOutputs } from './shop-browser-check.mjs';
 import { verifyCatalog } from './catalog-browser-check.mjs';
@@ -116,6 +117,7 @@ try {
   await verifyRoomLayouts(browser, url);
   await verifyDoorReadyBase(browser, url);
   await verifyPantryLayouts(browser, url);
+  await verifyBuyingList(browser, url);
   await verifyCatalog(browser, url);
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   page.setDefaultTimeout(10000);

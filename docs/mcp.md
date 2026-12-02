@@ -66,3 +66,6 @@ A report uses the project at that step in the action sequence. The browser offer
 Supported outputs include the bill, construction warnings and shelf deflection, cut plan, continuous edge-band assignments, estimate, drilling cards, stone order, elevation SVG and Gola router templates as SVG or DXF. Browser reports can look up workshop stock and costs. A standalone project export contains geometry and commercial project settings. Its stock-dependent results show shortages and missing prices unless the consuming integration supplies workshop records to the JavaScript executor.
 
 Read the schema for accepted values and units. `set_room` accepts common reference heights, continuous-run settings and stock blank lengths. Set `alignCabinets` to propagate height changes. `set_proposal` can edit any of four consecutive pricing options. `save_cabinet_preset` stores a new preset with the project. `generate_cut_list` rebuilds generated rows and keeps manually entered parts.
+
+
+For a personal budget, request `generate_report` with `"kind":"shopping_list"`. The JSON lists quantities on hand, purchase quantities, available saved prices in USD and unresolved lines. The browser also opens an interactive buying list where you can check local suppliers and record verified quotes.

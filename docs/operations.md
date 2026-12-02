@@ -58,3 +58,10 @@ Use **Download offer** to save a standalone HTML document with the job's options
 | Cabinet integration | Design parts, hardware and purchased items transfer to estimates | Bill-of-materials integration test |
 
 Run `node tests/ops-model.mjs` from the Cubbie3D directory for the model checks. The optional browser suite exercises downloads and print layout.
+
+
+## Personal material buying list
+
+In **AI assistant**, open **Material buying list** or ask “How much will this cost?” The list uses the current drawing, manual parts, shelf and sheet dimensions, on-hand sheets and offcuts, edging, and modeled fittings. It rounds purchase quantities to whole supplier packs or reels. The total includes priced lines, and pending lines remain visible.
+
+Enter a city or ZIP to build **Search prices** and **Nearby suppliers** links. Clicking a link opens Google Search or Google Maps with the search terms and area. Check availability and enter the supplier, pack quantity, price in USD and date. You can also save the product link. Quotes belong to the project and are included in its local JSON backup. Use **Print buying list** for the shop or store. The list estimates materials and fittings, with tax, delivery and consumables entered or tracked separately.

@@ -98,11 +98,11 @@ function pack(parts, s, available, order, splitBy, preferOffcuts = false) {
         target = sh;
       }
     }
-    if (!choice || (preferOffcuts && target.stockKind !== 'offcut')) {
+    if (!choice || (preferOffcuts && (!target.stockId || target.stockKind !== 'offcut'))) {
       const stockOptions = available.filter(
         (r) =>
-          (r.kind === 'offcut' || s.useStock) &&
-          (!choice || r.kind === 'offcut') &&
+          (r.kind === 'offcut' || s.useStock || s.useOwnedSheets) &&
+          (!choice || r.kind === 'offcut' || (s.useOwnedSheets && !target.stockId)) &&
           r.material === part.material &&
           (!part.thickness || sameLength(r.thickness, part.thickness)) &&
           (used.get(r.id) || 0) < r.qty,
@@ -181,7 +181,9 @@ export function optimize(rows = [], settings = {}, stock = []) {
   const available = stock
     .filter(
       (r) =>
-        (r.kind === 'sheet' ? s.useStock : r.kind === 'offcut' && (s.useStock || s.reuseOffcuts)) &&
+        (r.kind === 'sheet'
+          ? s.useStock || s.useOwnedSheets
+          : r.kind === 'offcut' && (s.useStock || s.reuseOffcuts)) &&
         positive(r.width) &&
         positive(r.height) &&
         positive(r.qty),
@@ -206,12 +208,13 @@ export function optimize(rows = [], settings = {}, stock = []) {
       attempts.push({ order, splitBy: (split) => splitScore(split.free, 'square') });
     }
   }
-  if (available.some((row) => row.kind === 'offcut'))
+  if (available.some((row) => row.kind === 'offcut' || s.useOwnedSheets))
     for (const order of orders.slice(0, 3)) attempts.push({ order, preferOffcuts: true });
   for (const { order, splitBy, preferOffcuts } of attempts) {
     const trial = pack(parts, s, available, order, splitBy, preferOffcuts);
     const sizes = [
       trial.unplaced.length,
+      ...(s.useOwnedSheets ? [trial.sheets.filter((sh) => !sh.stockId).length] : []),
       trial.sheets.filter((sh) => sh.stockKind !== 'offcut').length,
       trial.sheets.length,
       total(trial.sheets, area),

@@ -61,9 +61,10 @@ Verification files include [ops-model.mjs](../tests/ops-model.mjs) · [ops-curre
 - [x] Support built-in quick commands and external AI clients through the stdio MCP adapter.
 - [x] Configure individual panels, columns, presets, cutouts and proposal options. Download manufacturing reports from the assistant.
 - [x] Insert complete furniture arrangements, choose measured stock, and edit custom panels via AI tools. Interpret fractional inches and explicit units in quick commands.
+- [x] Use AI or the local assistant to prepare a material buying list with whole-pack USD costs, local supplier search links and dated quotes.
 - [ ] Evaluate free-form prompts on installed local model families and record adherence, latency, and useful model sizes.
 
-Verification files include [assistant.mjs](../tests/assistant.mjs) · [assistant_test.py](../tests/assistant_test.py) · [mcp.mjs](../tests/mcp.mjs) · [advanced-commands.mjs](../tests/advanced-commands.mjs) · [custom-workflow.mjs](../tests/custom-workflow.mjs).
+Verification files include [assistant.mjs](../tests/assistant.mjs) · [assistant_test.py](../tests/assistant_test.py) · [mcp.mjs](../tests/mcp.mjs) · [advanced-commands.mjs](../tests/advanced-commands.mjs) · [custom-workflow.mjs](../tests/custom-workflow.mjs) · [shopping-list.mjs](../tests/shopping-list.mjs).
 
 ## [Personal server, sharing and releases](https://github.com/datashi14/cubbie3d/issues/7)
 

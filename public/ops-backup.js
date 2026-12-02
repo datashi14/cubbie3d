@@ -1,3 +1,4 @@
+import { checkedBuyingPlan } from './shopping-list.js';
 import { checkComponents } from './designer/custom.js';
 import { quoteCurrency, unknownCurrency, fixedAmounts, workspacePriceCurrency } from './ops-currency.js';
 import { uid, baseTerms, standardOffcuts } from './ops-model.js';
@@ -153,6 +154,7 @@ function checkedProject(p) {
     }
   }
   const c = structuredClone(p);
+  if (p.buyingPlan != null) c.buyingPlan = checkedBuyingPlan(p.buyingPlan);
   if (c.offer) delete c.offer.share;
   delete c.serverVersion;
   delete c.serverId;

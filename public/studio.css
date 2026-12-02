@@ -984,3 +984,36 @@ tr:last-child td {
 .canvas-top select {
   min-width: 0;
 }
+
+.buying-panel {
+  max-width: none;
+}
+.buying-panel header h2 {
+  margin: 0;
+}
+.buy-location {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.buying-panel table small {
+  display: block;
+}
+.buying-panel table td:last-child {
+  min-width: 125px;
+}
+.buying-panel a {
+  color: #215b4a;
+}
+.buy-summary {
+  padding: 12px;
+  background: #eaf1e7;
+}
+.buy-summary strong {
+  font-size: 1.3rem;
+}
+.buy-summary span {
+  display: block;
+}
