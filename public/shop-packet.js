@@ -1,31 +1,16 @@
-import { buildProject, toCutParts } from './designer/model.js';
-import { panelDiagram } from './designer/documents.js';
+import { buildProject } from './designer/model.js';
+import { workshopCards, workshopRows, workshopTable as table } from './designer/documents.js';
 import { optimize } from './optimizer.js';
 import { esc, partCode } from './ui.js';
 import { formatLength, getUnits, lengthWithUnit } from './units.js';
 
-const table = (head, rows) =>
-  '<table><thead><tr>' +
-  head.map((v) => '<th>' + esc(v) + '</th>').join('') +
-  '</tr></thead><tbody>' +
-  rows.map((row) => '<tr>' + row.map((v) => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') +
-  '</tbody></table>';
 const checklist = (items) =>
   '<ul class="shop-checks">' + items.map((text) => '<li>□ ' + esc(text) + '</li>').join('') + '</ul>';
 const dimensions = (...sizes) => sizes.map((v) => formatLength(v)).join(' × ') + ' ' + getUnits();
 
 export function prepareShopPacket(project, stock = []) {
   const design = buildProject(project);
-  const generated = new Map(toCutParts(design).map((row) => [row.id, row]));
-  const rows = [];
-  for (const row of project.parts) {
-    if (!row.moduleId) rows.push(row);
-    else if (generated.has(row.id)) {
-      rows.push(generated.get(row.id));
-      generated.delete(row.id);
-    }
-  }
-  rows.push(...generated.values());
+  const rows = workshopRows(project, design);
   const plan = optimize(
     rows,
     project.settings,
@@ -38,99 +23,7 @@ export function shopPacketHtml(project, packet, drawSheet) {
   const { design, rows, plan } = packet;
   const code = (id) => partCode(rows, id);
   const label = (id, copy) => code(id) + (rows.find((r) => r.id === id)?.qty > 1 ? ' / ' + (copy + 1) : '');
-  const panelsById = new Map(design.parts.map((p) => [p.id, p]));
-  const machining = design.parts
-    .map((p) => {
-      if (!p.glueRegions) return p;
-      const glueRegions = p.glueRegions.filter((region) => {
-        const mate = panelsById.get(p.moduleId + ':' + region.mateKey);
-        return mate && !mate.ops.some((op) => op.kind === 'Edited face');
-      });
-      return { ...p, glueRegions };
-    })
-    .filter((p) => p.holes.length || p.ops.length || p.glueRegions?.length);
-  const mountFace = (face) => (face.includes('edge') ? 'Edges' : face);
-  const groups = new Map();
-  for (const p of machining) {
-    const fingerprint = JSON.stringify([
-      p.width,
-      p.height,
-      p.thickness,
-      p.material,
-      p.holes,
-      p.ops,
-      p.glueRegions,
-      p.cutout,
-      p.cutouts,
-      p.glueRegions?.length ? p.id : null,
-    ]);
-    const group = groups.get(fingerprint) ?? [];
-    group.push(p);
-    groups.set(fingerprint, group);
-  }
-  const cards = [...groups.values()].map((parts) => {
-    const p = parts[0],
-      faces = new Map();
-    for (const [i, hole] of p.holes.entries()) {
-      const face = mountFace(hole.face),
-        values = faces.get(face) ?? [];
-      values.push({ ...hole, number: i + 1 });
-      faces.set(face, values);
-    }
-    for (const region of p.glueRegions ?? []) if (!faces.has(region.face)) faces.set(region.face, []);
-    if (!faces.size) faces.set('Panel face', []);
-    const ids = parts.map((part) => code(part.id));
-    const map = [...faces]
-      .map(
-        ([face, holes]) =>
-          '<figure><figcaption>' +
-          esc(face) +
-          '</figcaption>' +
-          panelDiagram({ ...p, holes, glueRegions: p.glueRegions?.filter((r) => r.face === face) }) +
-          '</figure>',
-      )
-      .join('');
-    const mates = (p.glueRegions ?? []).map((r) => {
-      const mate = panelsById.get(p.moduleId + ':' + r.mateKey);
-      return [
-        r.face,
-        dimensions(r.x, r.y),
-        dimensions(r.width, r.height),
-        mate ? code(mate.id) + ' · ' + mate.label : r.label,
-      ];
-    });
-    return (
-      '<section class="shop-card"><h3>' +
-      ids.join(', ') +
-      ' · ' +
-      esc(p.label) +
-      '</h3><p>' +
-      esc(p.material) +
-      ' · ' +
-      dimensions(p.width, p.height, p.thickness) +
-      '</p><div class="shop-faces">' +
-      map +
-      '</div>' +
-      (p.holes.length
-        ? table(
-            ['Mark', 'Face / edge', 'Operation', 'X', 'Y', 'Ø', 'Depth'],
-            p.holes.map((h, i) => [
-              i + 1,
-              h.face,
-              h.kind,
-              ...[h.x, h.y, h.diam, h.depth].map((v) => formatLength(v)),
-            ]),
-          )
-        : '') +
-      (mates.length
-        ? '<h4>Glue or laminate on the shaded contact areas</h4>' +
-          table(['Face', 'Start X × Y', 'Width × length', 'Mating piece'], mates) +
-          '<p>Dry-fit first. Use adhesive compatible with both unfinished mating surfaces and the specified joint.</p>'
-        : '') +
-      p.ops.map((o) => '<p><strong>' + esc(o.kind) + '</strong> · ' + esc(o.note) + '</p>').join('') +
-      '</section>'
-    );
-  });
+  const cards = workshopCards(design, rows, { onlyDrilled: true, projectName: project.name });
   const cuts = plan.sheets
     .map(
       (sheet, i) =>
@@ -205,11 +98,10 @@ export function shopPacketHtml(project, packet, drawSheet) {
     ) +
     '</article>' +
     cuts +
-    '<article><h2>Mark, drill and glue</h2><p>Face diagrams show 0,0 at lower left. Mark the inside and outside first. For edge bores, use X across thickness and Y along the edge. Dimensions are in ' +
-    getUnits() +
-    '. Match each ID to the cut list. Follow the purchased hardware template for final mounting holes.</p>' +
-    (cards.join('') || '<p>This project has no modeled drilling or glue locations.</p>') +
-    '</article>' +
+    '<article><h2>Mark, drill and glue</h2><p>Match each card ID to the cut list. Measure from the physical datum marked on each drawing. Dry-fit the mating pieces and confirm hardware-specific drilling against the fitting template.</p>' +
+    (cards
+      ? '</article>' + cards
+      : '<p>This project has no modeled drilling or glue locations.</p></article>') +
     '<article><h2>Dry-fit and assemble</h2>' +
     checklist([
       'Assemble the carcass and check it for square. Fit the back and fixed members.',

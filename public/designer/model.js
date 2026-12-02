@@ -395,7 +395,7 @@ export function buildModule(input) {
       ? cleanMm
       : r1;
   }
-  function drill(panel, x, y, diam, depth, kind, face = 'inside') {
+  function drill(panel, x, y, diam, depth, kind, face = 'inside', mateKey) {
     if (!panel) return;
     const orientation = ['left edge', 'right edge', 'top edge', 'bottom edge'].includes(face);
     const maxX = orientation ? panel.thickness : panel.width;
@@ -410,7 +410,15 @@ export function buildModule(input) {
       return;
     }
     const length = machiningLength(panel);
-    panel.holes.push({ x: length(x), y: length(y), diam, depth, kind, face });
+    panel.holes.push({
+      x: length(x),
+      y: length(y),
+      diam,
+      depth,
+      kind,
+      face,
+      ...(mateKey ? { mateKey } : {}),
+    });
   }
   if (Object.hasOwn(referenceTypes, m.type)) {
     buildReference(m, solid);
@@ -609,7 +617,8 @@ export function buildModule(input) {
       if (!part) continue;
       const marks = d >= 140 ? [32, d - 32] : [d / 2];
       const cam = m.joint === 'cam';
-      for (const [si, side] of sides.entries())
+      for (const [si, side] of sides.entries()) {
+        if (!side) continue;
         for (const k of marks) {
           drill(
             side,
@@ -619,6 +628,7 @@ export function buildModule(input) {
             cam ? 12 : t,
             cam ? 'Cam stud pilot' : 'Joint clearance',
             cam ? 'inside' : 'outside',
+            part.key,
           );
           // XZ panels use x for width and front/back depth along the left/right edge.
           drill(
@@ -629,9 +639,11 @@ export function buildModule(input) {
             cam ? 28 : 36,
             cam ? 'Cam stud bore' : 'Screw pilot',
             si ? 'right edge' : 'left edge',
+            side.key,
           );
-          if (cam) drill(part, si ? part.width - 24 : 24, k, 15, 12, 'Cam housing', 'inside');
+          if (cam) drill(part, si ? part.width - 24 : 24, k, 15, 12, 'Cam housing', 'inside', side.key);
         }
+      }
       addHardware(cam ? 'CAM-15' : 'SCREW-7', cam ? 'Cam and stud set' : 'Carcass screw', marks.length * 2);
     }
     if (insetBack)
@@ -750,7 +762,16 @@ export function buildModule(input) {
                 offsetY = isSide ? leg : leg + t,
                 offsetZ = isSide ? sideStart : backStart + backT;
               for (const z of [backStart + backT + 37, backStart + backT + depth - 29])
-                drill(post, z - offsetZ, y - offsetY - 2.5, 5, Math.min(t - 2, 12), 'Shelf pin', face);
+                drill(
+                  post,
+                  z - offsetZ,
+                  y - offsetY - 2.5,
+                  5,
+                  Math.min(t - 2, 12),
+                  'Shelf pin',
+                  face,
+                  shelf.key,
+                );
             }
           } else addHardware('BRACKET-S', 'Fixed shelf bracket', 4);
         }
@@ -791,6 +812,7 @@ export function buildModule(input) {
                     height: first.height,
                     mateKey: second.key,
                     label: 'Laminate the mounting pair',
+                    mateFace: 'Mating face toward first ply',
                   },
                 ];
               }
@@ -943,15 +965,21 @@ export function buildModule(input) {
               { x: t, y: d - t, width: w - 2 * t, height: t, mateKey: 'de' + key + 'F' },
             ]
               .filter((region) => region.width > 0 && region.height > 0)
-              .map((region) => ({ ...region, face: 'inside', label: 'Drawer wall contact' }));
+              .map((region) => ({
+                ...region,
+                face: 'inside',
+                mateFace: 'bottom edge',
+                label: 'Drawer wall contact',
+              }));
             if (drawerBottom.ops.some((op) => op.kind === 'Edited face')) delete drawerBottom.glueRegions;
           }
-          for (const [post, face] of internalDrawers
+          const runnerPosts = internalDrawers
             ? mounting.map((post) => [post, 'inside'])
             : [
                 [c === 0 ? sides[0] : dividerAt(c), 'inside'],
                 [c === col - 1 ? sides[1] : dividerAt(c + 1), c === col - 1 ? 'inside' : 'outside'],
-              ]) {
+              ];
+          for (const [side, [post, face]] of runnerPosts.entries()) {
             const external = sides.includes(post);
             for (const setback of [37, Math.min(261, bd - 32)])
               drill(
@@ -962,6 +990,7 @@ export function buildModule(input) {
                 Math.min(12, t - 2),
                 'Runner pilot',
                 face,
+                'ds' + c + '-' + n + (side === 0 ? 'L' : 'R'),
               );
           }
           addHardware('RUN-' + m.runner + '-' + bd, m.runner + ' runners, ' + bd + ' mm (pair)', 1);
@@ -1152,12 +1181,30 @@ export function buildModule(input) {
       if (!emptyBay) {
         for (let i = 0; i < nh; i++) {
           const cy = Math.min(85, h / 4) + (i * (h - 2 * Math.min(85, h / 4))) / (nh - 1);
-          drill(p, hingeRight ? p.width - 22 : 22, cy, 35, Math.min(12, t - 2), 'Concealed hinge cup');
+          const side = count <= 2 ? sides[hingeRight ? 1 : 0] : null;
+          drill(
+            p,
+            hingeRight ? p.width - 22 : 22,
+            cy,
+            35,
+            Math.min(12, t - 2),
+            'Concealed hinge cup',
+            'inside',
+            side?.key,
+          );
           // A pair of leaves hangs on the outside posts. Wider patterns need internal hinge posts.
           if (count <= 2) {
-            const side = sides[hingeRight ? 1 : 0];
             for (const dy of [-16, 16])
-              drill(side, D - sideStart - 37, cy + y - leg + dy, 5, Math.min(12, t - 2), 'Hinge plate');
+              drill(
+                side,
+                D - sideStart - 37,
+                cy + y - leg + dy,
+                5,
+                Math.min(12, t - 2),
+                'Hinge plate',
+                'inside',
+                p.key,
+              );
           } else if (i === 0) addWarn('Add hinge posts and verify mounting for more than two door leaves');
         }
         addHardware('HINGE-' + m.hinge, m.hinge + ' hinge and plate', nh);

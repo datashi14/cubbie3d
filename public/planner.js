@@ -239,7 +239,7 @@ export function mountPlanner(el, ctx) {
     const alternative = smallerBlank(sh, Number(s.margin ?? 10));
     const metric = (i, t, v, u, sub) =>
       `<div class="metric"><div class="metric-label">${icon(i, 16)}${t}</div><div class="metric-value">${v}<small>${u}</small></div><div class="metric-note">${sub}</div></div>`;
-    el.innerHTML = `<div class="page-title"><div><div class="project-tag">${icon('folder', 15)}${esc(p.name)}</div><h1>Cut planner</h1><p>Arrange parts, compare yields, and prepare your cutting sheets.</p></div><div class="actions">${btn('shop-packet', 'print', 'Shop packet')}${btn('print', 'print', 'Print plan')}${btn('add', 'plus', 'Add part', 'primary')}</div></div>
+    el.innerHTML = `<div class="page-title"><div><div class="project-tag">${icon('folder', 15)}${esc(p.name)}</div><h1>Cut planner</h1><p>Arrange parts, compare yields, and prepare your cutting sheets.</p></div><div class="actions">${btn('drilling-cards', 'print', 'Drilling cards')}${btn('shop-packet', 'print', 'Shop packet')}${btn('print', 'print', 'Print plan')}${btn('add', 'plus', 'Add part', 'primary')}</div></div>
  <div class="metrics">${metric('ring', 'Material yield', num(plan.utilization), '%', plan.placed + ' of ' + plan.count + ' pieces placed')}${metric('layers', 'Full sheets used', plan.fullSheets, '', supplyTotals(plan))}${metric('ruler', 'Cut length', distanceValue(plan.cutLength), distanceUnit(), distanceValue(plan.edgeLength) + ' ' + distanceUnit() + ' of edge banding')}</div>
  ${plan.invalid.length || plan.unplaced.length ? `<div class="warning" role="alert">${icon('info')}Check these parts: ${esc([...new Set([...plan.invalid, ...plan.unplaced].map((r) => r.name))].join(', '))}. Verify size, quantity, rotation, and available stock.</div>` : ''}
  <div class="plan-grid"><section class="panel map-panel"><header class="panel-head"><div><span class="panel-icon">${icon('plan', 17)}</span><h2>Cutting layout</h2></div><button class="icon-btn" id="enlarge" title="Enlarge layout" aria-label="Enlarge layout">${icon('expand', 16)}</button></header><div class="canvas-top"><select id="sheet" aria-label="Current sheet or offcut">${plan.sheets.map((sheet, i) => `<option value="${i}" ${i === idx ? 'selected' : ''}>${blankLabel(sheet, i)} · ${esc(sheet.material)}${sheet.thickness ? ' · ' + lengthWithUnit(sheet.thickness) : ''}</option>`).join('') || '<option>No sheets</option>'}</select>${sh?.stockName ? '<span>' + esc(sh.stockName) + '</span>' : ''}</div><div class="canvas" id="drawing">${drawSheet(sh, rows, selected, p.keptOffcuts, idx)}</div><div class="legend"><span><i class="key cut"></i>Part</span><span><i class="key off"></i>Offcut</span><span><i class="key band"></i>Edge banding</span><span class="unit">${getUnits()}</span></div>${alternative ? '<p class="blank-tip">' + esc(alternative) + '</p>' : ''}</section>
@@ -269,6 +269,7 @@ export function mountPlanner(el, ctx) {
         },
         'Apply to all parts',
       );
+    el.querySelector('#drilling-cards').onclick = () => ctx.printDrillingCards();
     el.querySelector('#shop-packet').onclick = () => ctx.printShopPacket();
     el.querySelector('#print').onclick = () => printPlan(ctx);
     el.querySelector('#add').onclick = () => editPart(ctx);

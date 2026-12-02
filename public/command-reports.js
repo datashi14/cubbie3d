@@ -1,7 +1,14 @@
 import { buildBuyingList } from './shopping-list.js';
 // Reports consume the same geometry, stock allocator and document generators as the editors.
 import { buildProject } from './designer/model.js';
-import { drillingHtml, stoneHtml, routerFile, elevationSvg } from './designer/documents.js';
+import {
+  drillingHtml,
+  workshopRows,
+  workshopDocument,
+  stoneHtml,
+  routerFile,
+  elevationSvg,
+} from './designer/documents.js';
 import { costJob, allocateBands } from './ops-model.js';
 import { workspacePriceCurrency } from './ops-currency.js';
 import { optimize } from './optimizer.js';
@@ -15,11 +22,6 @@ const groupHardware = (items) => {
   }
   return [...counts.values()];
 };
-const article = (body) =>
-  '<!doctype html><html><meta charset="utf-8"><title>Workshop document</title><style>body{font:15px system-ui;margin:2rem auto;max-width:850px}article{break-before:page}article:first-child{break-before:auto}svg{width:100%;max-height:360px}table{border-collapse:collapse}td,th{padding:.3rem;border:1px solid #bbb}tr{break-inside:avoid}@page{size:A4;margin:15mm}</style>' +
-  body +
-  '</html>';
-
 export function projectReport(p, args, workspace = {}) {
   const { kind, id, panel, angle = 0, language = 'en' } = args;
   const data = buildProject(p);
@@ -95,10 +97,18 @@ export function projectReport(p, args, workspace = {}) {
     return {
       name: 'drilling-cards.html',
       type: 'text/html',
-      content: article(drillingHtml(p, scoped, { lang: language })),
+      content: workshopDocument(
+        'Drilling cards',
+        drillingHtml(p, scoped, { lang: language, rows: workshopRows(p, data) }),
+        language,
+      ),
     };
   if (kind === 'stone_order')
-    return { name: 'stone-order.html', type: 'text/html', content: article(stoneHtml(p, scoped, language)) };
+    return {
+      name: 'stone-order.html',
+      type: 'text/html',
+      content: workshopDocument('Stone order', stoneHtml(p, scoped, language), language),
+    };
   if (kind === 'elevation')
     return {
       name: 'elevation.svg',

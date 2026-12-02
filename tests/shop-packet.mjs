@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModule } from '../public/designer/model.js';
 import { prepareShopPacket, shopPacketHtml } from '../public/shop-packet.js';
+import { drillingHtml, workshopCards } from '../public/designer/documents.js';
 import { drawSheet } from '../public/planner.js';
 import { partCode } from '../public/ui.js';
 import { shelfDeflection } from '../public/designer/sag.js';
@@ -45,6 +46,28 @@ test('shop packet shares cut and drill IDs, shows clean shop datums, and identif
   assert.match(html, /Label|Parts to cut|Dry-fit and assemble/);
   assert.match(html, /Jig blank/);
   assert.doesNotMatch(html, /Removed plank|Pantry <shop>/);
+
+  const cards = drillingHtml(project, packet.design, { rows: packet.rows });
+  const byPart = (id) =>
+    cards
+      .split('<article class="shop-card">')
+      .find((card) => card.includes('<h3>' + partCode(packet.rows, id) + ' · '));
+  const drawer = byPart(bottom.id);
+  const leftWall = packet.design.parts.find((p) => p.key === 'ds0-0L');
+  assert.match(drawer, /Part location in the assembled cabinet/);
+  assert.equal((drawer.match(/class="glue-zone"/g) ?? []).length, 4);
+  assert.ok(drawer.includes(partCode(packet.rows, leftWall.id) + ' · Drawer side L</td><td>bottom edge'));
+  assert.ok(byPart(leftWall.id).includes(bottomCode + ' · Drawer bottom'));
+  const sides = byPart('pantry:l');
+  assert.match(sides, /data-face="inside"/);
+  assert.match(sides, /data-face="outside"/);
+  assert.match(sides, /Hole pitch · mm centre to centre/);
+  assert.match(sides, /Joint clearance<.*Through<.*Bottom/);
+  assert.match(byPart('pantry:floor'), /data-face="left edge"/);
+  assert.doesNotMatch(
+    workshopCards(packet.design, packet.rows, { includeEdge: false }),
+    /data-face="left edge"/,
+  );
 });
 
 test('shelf map resolves deflection and support reactions from the load', () => {

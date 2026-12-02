@@ -5,7 +5,7 @@ import { optimize, defaultSettings } from './optimizer.js';
 import { copyProject } from './ops-backup.js';
 import { mountPlanner, drawSheet } from './planner.js';
 import { prepareShopPacket, shopPacketHtml } from './shop-packet.js';
-import { printSheet } from './designer/documents.js';
+import { drillingHtml, previewDrillingCards, printSheet } from './designer/documents.js';
 import { defaultRoom, buildProject, toCutParts } from './designer/model.js';
 const storeKey = 'cubbie3d.workspace.v1';
 const views = {
@@ -240,6 +240,13 @@ const ctx = {
       p.settings,
       state.stock.filter((r) => r.sourceProjectId !== p.id),
     );
+  },
+  printDrillingCards() {
+    const p = active();
+    const design = buildProject(p);
+    if (!design.parts.length) return notify('Add a cabinet in the 3D designer to create drilling cards.');
+    const lang = p.docLanguage ?? 'en';
+    previewDrillingCards('Drilling cards · ' + p.name, drillingHtml(p, design, { lang }), lang);
   },
   printShopPacket() {
     const p = active();

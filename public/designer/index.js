@@ -23,7 +23,16 @@ import {
   distanceValue,
   distanceUnit,
 } from '../units.js';
-import { esc, printSheet, drillingHtml, stoneHtml, routerFile, elevationSvg, saveFile } from './documents.js';
+import {
+  esc,
+  printSheet,
+  drillingHtml,
+  workshopRows,
+  stoneHtml,
+  routerFile,
+  elevationSvg,
+  saveFile,
+} from './documents.js';
 import { formDialog, icon } from '../ui.js';
 
 const css = () => {
@@ -1118,7 +1127,7 @@ export function mountDesigner(el, ctx) {
       notches = data.parts.filter((p) => p.notch),
       angles = [...new Set(data.modules.map((v) => v.m.angle))];
     return (
-      '<div class="ds-report"><h2>Shop documents</h2><div class="ds-docgrid"><section><h3>Drilling cards</h3><p>Panel drawings with hole datums, diameters, depths, banding and operations.</p>' +
+      '<div class="ds-report"><h2>Shop documents</h2><div class="ds-docgrid"><section><h3>Drilling cards</h3><p>Find each part in the cabinet, then print its drilling, glue and mating-part details.</p>' +
       sel('lang', 'Document headings', languages, language) +
       chk('scope', 'Selected cabinet only', onlySelected) +
       chk('group', 'Group repeated parts', groupDrill) +
@@ -1613,6 +1622,7 @@ export function mountDesigner(el, ctx) {
       ...data,
       parts: data.parts.filter((p) => p.moduleId === selected || p.moduleIds?.includes(selected)),
       modules: data.modules.filter((v) => v.m.id === selected),
+      hardware: data.hardware.filter((item) => item.moduleId === selected),
     };
   }
   function savePng(c, suffix) {
@@ -1920,7 +1930,13 @@ export function mountDesigner(el, ctx) {
           const d = currentDocs();
           return printSheet(
             'Drilling cards',
-            drillingHtml(p, d, { lang: language, group: groupDrill, onlyDrilled, includeEdge: edgeDrill }),
+            drillingHtml(p, d, {
+              lang: language,
+              rows: workshopRows(p, data),
+              group: groupDrill,
+              onlyDrilled,
+              includeEdge: edgeDrill,
+            }),
             language,
           );
         }

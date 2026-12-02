@@ -84,6 +84,7 @@ export function buildFrame(m, board, addWarn) {
               height: leg.height,
               mateKey: 'leg-' + end + '-' + side + '-2',
               label: 'Laminate the leg pair',
+              mateFace: 'Mating face toward first ply',
             },
           ];
         leg?.ops.push({
