@@ -77,7 +77,7 @@ function checkedProject(p) {
         Object.keys(m.pantryStorage).length > 512 ||
         Object.entries(m.pantryStorage).some(
           ([key, dims]) =>
-            !/^(?:(?:sh|df)\d+-\d+|rack-\d+-\d+-base)$/.test(key) ||
+            !/^(?:(?:sh|df|full-df)\d+-\d+|rack-\d+-\d+-base)$/.test(key) ||
             !record(dims) ||
             Object.entries(dims).some(
               ([field, value]) =>

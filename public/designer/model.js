@@ -1,3 +1,4 @@
+import { isStoragePantry } from './pantry.js';
 import { cleanMm, fitEpsilon, rangesOverlap } from '../measurement.js';
 import { startingPanels, buildCustom } from './custom.js';
 import { drawerKits } from './drawer-kits.js';
@@ -27,6 +28,8 @@ export const presets = {
   sink: ['Sink base', 800, 870, 560, 2, 0, 0],
   oven: ['Oven base', 600, 870, 580, 0, 0, 0],
   dishwasher: ['Dishwasher opening', 600, 870, 560, 1, 0, 0],
+  splitPantry: ['Tall pantry · half shelves, half pull-outs', 914.4, 2133.6, 609.6, 2, 3, 3],
+  trayPantry: ['Tall pantry · full-height pull-outs', 914.4, 2133.6, 609.6, 2, 6, 4],
   larderStorage: ['Tall pantry with door racks', 914.4, 2133.6, 609.6, 2, 3, 4],
   drawerPantry: ['Tall pantry with pull-out drawers', 609.6, 2133.6, 584.2, 0, 6, 0],
   larder: ['Tall pantry', 600, 2200, 580, 2, 0, 5],
@@ -131,15 +134,17 @@ export function makeModule(type = 'base', values = {}) {
     ...(type === 'openPulloutBase'
       ? { thickness: 19.05, backThickness: 6.35, doorsDeferred: true, drawersBehindDoors: true }
       : {}),
-    ...(type === 'larderStorage'
+    ...(isStoragePantry(type)
       ? {
           thickness: 19.05,
           backThickness: 6.35,
           legHeight: 101.6,
           plinth: true,
           gap: 3.175,
-          pantryDrawerZone: 660,
-          pantryRackCount: 4,
+          pantryDrawerZone: type === 'splitPantry' ? 965 : 660,
+          pantryLayout: type === 'trayPantry' ? 'drawers' : 'split',
+          pantryRackCount: type === 'larderStorage' ? 4 : 0,
+          doorsDeferred: type !== 'larderStorage',
           pantryRackDepth: 89,
           pantryFrontStyle: 'shaker',
           color: '#a4a494',
@@ -417,14 +422,18 @@ export function buildModule(input) {
     backStart = insetBack ? m.backset : 0;
   const sideStart = m.back === 'overlay' ? backT : 0,
     usableD = D - backT - (insetBack ? m.backset : 0);
-  const storagePantry = m.type === 'larderStorage';
+  const storagePantry = isStoragePantry(m.type);
+  const fullDrawerPantry = storagePantry && m.pantryLayout === 'drawers';
+  const upperShelves = !storagePantry || !['open', 'drawers'].includes(m.pantryLayout);
   const internalDrawers = storagePantry || (m.drawersBehindDoors && m.doors > 0);
   const anyDrawers = m.drawers > 0 || Object.values(m.cells ?? {}).some((cell) => cell?.drawers > 0);
   const drawerZone =
     internalDrawers && anyDrawers
       ? clamp(
           storagePantry
-            ? Number(m.pantryDrawerZone) || 660
+            ? fullDrawerPantry
+              ? (boxH - 2 * t) * 0.98
+              : Number(m.pantryDrawerZone) || 660
             : (boxH - 2 * t) *
                 (m.type === 'openPulloutBase' &&
                 !m.shelves &&
@@ -435,7 +444,8 @@ export function buildModule(input) {
           Math.max(0, boxH - 2 * t),
         )
       : 0;
-  const rackCount = storagePantry ? clamp(Math.floor(Number(m.pantryRackCount) || 0), 0, 8) : 0;
+  const rackCount =
+    storagePantry && upperShelves ? clamp(Math.floor(Number(m.pantryRackCount) || 0), 0, 8) : 0;
   const rackDepth = rackCount ? clamp(Number(m.pantryRackDepth) || 89, 25, 160) : 0;
   const storage = m.pantryStorage ?? {};
   const parseStorage = (key, defaults) =>
@@ -457,9 +467,9 @@ export function buildModule(input) {
       )
     : 0;
   const storageChecks = [];
-  const describeStorage = (panel, group, defaults, checks) => {
+  const describeStorage = (panel, group, defaults, checks, settingsKey = panel?.key) => {
     if (!storagePantry || !panel) return;
-    panel.pantryStorage = { group, defaults };
+    panel.pantryStorage = { group, defaults, settingsKey };
     storageChecks.push({ ...checks, name: panel.label, group });
   };
   const doorZ = m.inset ? D - t : D;
@@ -577,7 +587,7 @@ export function buildModule(input) {
     for (let c = 0; c < col; c++) {
       const cx = left + t + c * (cell + t);
       const sections = m.cells?.[c] ?? {};
-      const shelves = clamp(Math.floor(sections.shelves ?? m.shelves), 0, 30);
+      const shelves = upperShelves ? clamp(Math.floor(sections.shelves ?? m.shelves), 0, 30) : 0;
       const drawers = clamp(Math.floor(sections.drawers ?? m.drawers), 0, 20);
       const available = boxH - 2 * t;
       const railOn = sections.rail ?? m.rail;
@@ -679,8 +689,12 @@ export function buildModule(input) {
 
         for (let n = 0; n < drawers; n++) {
           const frontKey = 'df' + c + '-' + n;
-          const defaults = { elevation: leg + t + n * unit + g / 2, height: Math.min(130, unit - 22) - g };
-          const dimensions = storagePantry ? parseStorage(frontKey, defaults) : defaults;
+          const drawerSettingsKey = fullDrawerPantry ? 'full-' + frontKey : frontKey;
+          const defaults = {
+            elevation: leg + t + n * unit + g / 2,
+            height: Math.min(fullDrawerPantry ? 165 : 130, unit - 22) - g,
+          };
+          const dimensions = storagePantry ? parseStorage(drawerSettingsKey, defaults) : defaults;
           const y = internalDrawers ? dimensions.elevation - g / 2 : leg + t + n * unit,
             slide = { slide: true, ...(internalDrawers ? { pantryDrawer: true } : {}) },
             pantry = m.type === 'drawerPantry' || internalDrawers,
@@ -701,12 +715,18 @@ export function buildModule(input) {
             t,
             { ...front, motion: slide },
           );
-          describeStorage(drawerFront, 'Drawers · column ' + (c + 1), defaults, {
-            y: dimensions.elevation,
-            height: Math.max(frontH, 12 + t + Math.min(unit - 42, 115)),
-            min: leg + t,
-            max: leg + t + drawerZone - t,
-          });
+          describeStorage(
+            drawerFront,
+            'Drawers · column ' + (c + 1),
+            defaults,
+            {
+              y: dimensions.elevation,
+              height: Math.max(frontH, 12 + t + Math.min(unit - 42, fullDrawerPantry ? 135 : 115)),
+              min: leg + t,
+              max: leg + t + drawerZone - t,
+            },
+            drawerSettingsKey,
+          );
           if (Object.hasOwn(drawerKits, m.runner)) {
             const kit = drawerKits[m.runner],
               nl = kit.lengths.filter((l) => l + kit.clearance <= drawerDepth).at(-1);
@@ -778,7 +798,10 @@ export function buildModule(input) {
           }
           const bw = drawerWidth - 26,
             bd = Math.floor((drawerDepth - 30) / 50) * 50,
-            bh = Math.min(internalDrawers ? unit - 42 : frontH - 25, internalDrawers ? 115 : 180);
+            bh = Math.min(
+              internalDrawers ? unit - 42 : frontH - 25,
+              internalDrawers ? (fullDrawerPantry ? 135 : 115) : 180,
+            );
           if (bd < 200 || bh < 60 || bw - 2 * t < 1) {
             addWarn('Drawer ' + (n + 1) + ' lacks runner or box clearance');
             continue;

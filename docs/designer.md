@@ -94,3 +94,7 @@ Select **Edit shelves and drawers** above the drawing or shop documents. Use **+
 ## Install doors later
 
 Choose **Open pull-out base · doors later** to start with two exposed trays and mounting panels set back for future hinged doors. **Doors and drawers → Leave doors off for now** also works on the tall pantry. Keep the planned leaf count and use **Drawers behind doors** on other cabinets to place the trays inside the future fronts. Clear **Leave doors off for now** to preview the fitted doors, then apply the change and refresh the cut list only when you want to include doors in the job. While deferred, the list excludes the door blanks, hinges, and pantry door racks. Select hinges whose open position clears the slide path for the applicable overlay and fillers.
+
+## Switch tall pantry layouts
+
+In **Edit shelves and drawers → Pantry layout**, choose **Upper shelves + lower pull-outs**, **Open upper bay + lower pull-outs**, or **Full-height pull-outs**. The first two use the measured lower drawer zone. Full-height pull-outs spread the drawer count through the cabinet height and use their own individual drawer elevations. Upper shelf measurements stay saved for the next time you select the split layout. The **Tall pantry · half shelves, half pull-outs** and **Tall pantry · full-height pull-outs** presets start with the doors deferred.

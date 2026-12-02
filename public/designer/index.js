@@ -1,3 +1,4 @@
+import { isStoragePantry, pantryLayouts } from './pantry.js';
 import { fitEpsilon } from '../measurement.js';
 import { makeModule, presets, uid, buildProject, defaultRoom, footprint, r1, toCutParts } from './model.js';
 import { componentList, componentAction } from './custom-editor.js';
@@ -450,7 +451,10 @@ export function mountDesigner(el, ctx) {
               if (['wall', 'openUpper', 'hood'].includes(m.type)) {
                 m.y = v.wallHeight;
                 m.height = v.upperHeight - v.wallHeight;
-              } else if (['larder', 'larderStorage', 'drawerPantry', 'fridge', 'pullout'].includes(m.type))
+              } else if (
+                isStoragePantry(m.type) ||
+                ['larder', 'drawerPantry', 'fridge', 'pullout'].includes(m.type)
+              )
                 m.height = v.upperHeight;
               else if (m.worktop !== 'none') m.height = v.workHeight - (m.topThickness ?? 30);
             }
@@ -515,7 +519,7 @@ export function mountDesigner(el, ctx) {
     if (canEditStorage(m) && Number(m.sections) === 1 && m.cells?.[0] && result.sections === 1) {
       result.cells = { ...m.cells, 0: { ...m.cells[0], shelves: result.shelves, drawers: result.drawers } };
     }
-    if (m.type === 'larderStorage') {
+    if (isStoragePantry(m.type)) {
       result.pantryStorage = structuredClone(m.pantryStorage ?? {});
       for (const input of inputs.filter((input) => input.name.startsWith('storage:'))) {
         const [, key, field] = input.name.split(':');
@@ -598,8 +602,8 @@ export function mountDesigner(el, ctx) {
                           '<label class="ds-field">' +
                           esc(labels[field] + ' · ' + getUnits()) +
                           lengthInput(
-                            'storage:' + panel.key + ':' + field,
-                            model.m.pantryStorage?.[panel.key]?.[field],
+                            'storage:' + panel.pantryStorage.settingsKey + ':' + field,
+                            model.m.pantryStorage?.[panel.pantryStorage.settingsKey]?.[field],
                             {
                               min:
                                 field === 'depth'
@@ -734,24 +738,42 @@ export function mountDesigner(el, ctx) {
       ) +
       section(
         'Shelves and drawers',
-        '<p data-storage-summary>' +
+        (isStoragePantry(m.type)
+          ? sel('pantryLayout', 'Pantry layout', Object.entries(pantryLayouts), m.pantryLayout ?? 'split')
+          : '') +
+          '<p data-storage-summary>' +
           esc(shelfSummary(model)) +
           '</p>' +
           grid(
-            quantity(
-              'shelves',
-              m.sections === 1 ? 'Upper shelves' : 'Shelves per column',
-              m.sections === 1 ? (m.cells?.[0]?.shelves ?? m.shelves) : m.shelves,
-              30,
-            ),
+            '<div data-upper-shelves ' +
+              (isStoragePantry(m.type) && m.pantryLayout !== 'split' ? 'hidden' : '') +
+              '>' +
+              quantity(
+                'shelves',
+                m.sections === 1 ? 'Upper shelves' : 'Shelves per column',
+                m.sections === 1 ? (m.cells?.[0]?.shelves ?? m.shelves) : m.shelves,
+                30,
+              ) +
+              '</div>',
             quantity(
               'drawers',
               m.sections === 1 ? 'Pull-out drawers' : 'Drawers per column',
               m.sections === 1 ? (m.cells?.[0]?.drawers ?? m.drawers) : m.drawers,
               20,
             ),
-            m.type === 'larderStorage' || m.drawersBehindDoors
-              ? chk('drawerDivider', 'Keep fixed shelf above the drawers', m.drawerDivider !== false)
+            isStoragePantry(m.type)
+              ? '<div data-lower-zone ' +
+                  (m.pantryLayout === 'drawers' ? 'hidden' : '') +
+                  '>' +
+                  num('pantryDrawerZone', 'Lower drawer zone · mm', m.pantryDrawerZone, 200, 2000) +
+                  '</div>'
+              : '',
+            isStoragePantry(m.type) || m.drawersBehindDoors
+              ? '<div data-upper-shelves ' +
+                  (isStoragePantry(m.type) && m.pantryLayout !== 'split' ? 'hidden' : '') +
+                  '>' +
+                  chk('drawerDivider', 'Keep fixed shelf above the drawers', m.drawerDivider !== false) +
+                  '</div>'
               : '',
           ) +
           (m.sections > 1
@@ -759,7 +781,7 @@ export function mountDesigner(el, ctx) {
               btn('cell', 'Configure a column')
             : '') +
           '<button type="button" data-storage-save>Save shelf and drawer changes</button>',
-        m.type === 'larderStorage',
+        isStoragePantry(m.type),
       ) +
       section(
         'Position',
@@ -813,7 +835,7 @@ export function mountDesigner(el, ctx) {
             m.runner,
           ),
           chk('innerDrawer', 'Purchased inner drawer', m.innerDrawer),
-          m.type === 'larderStorage'
+          isStoragePantry(m.type)
             ? ''
             : chk('drawersBehindDoors', 'Drawers behind doors', m.drawersBehindDoors),
         ),
@@ -841,11 +863,8 @@ export function mountDesigner(el, ctx) {
         'Interior and joinery',
         grid(
           num('sections', 'Columns', m.sections, 1, 8),
-          m.type === 'larderStorage'
-            ? num('pantryDrawerZone', 'Lower drawer zone · mm', m.pantryDrawerZone, 200, 2000)
-            : '',
-          m.type === 'larderStorage' ? num('pantryRackCount', 'Racks per door', m.pantryRackCount, 0, 8) : '',
-          m.type === 'larderStorage'
+          isStoragePantry(m.type) ? num('pantryRackCount', 'Racks per door', m.pantryRackCount, 0, 8) : '',
+          isStoragePantry(m.type)
             ? num('pantryRackDepth', 'Door rack depth · mm', m.pantryRackDepth, 25, 160)
             : '',
           chk('adjustable', 'Shelves on pins', m.adjustable),
@@ -914,7 +933,7 @@ export function mountDesigner(el, ctx) {
           ),
         ),
       ) +
-      (m.type === 'larderStorage' ? storageControls(model) : '') +
+      (isStoragePantry(m.type) ? storageControls(model) : '') +
       '<p class="ds-draft-status" role="status"></p>' +
       '<button type="submit" class="primary">Apply changes</button></form>' +
       '<div class="ds-stack">' +
@@ -1110,10 +1129,10 @@ export function mountDesigner(el, ctx) {
           ),
         )
         .join('') +
-      (p.modules.some((m) => m.type === 'larderStorage' || m.drawersBehindDoors)
+      (p.modules.some((m) => isStoragePantry(m.type) || m.drawersBehindDoors)
         ? toggle(
             'pantryDrawers',
-            p.modules.some((m) => m.type === 'larderStorage')
+            p.modules.some((m) => isStoragePantry(m.type))
               ? 'Extend pantry drawers'
               : 'Extend interior drawers',
             modes.open && modes.pantryDrawers,
@@ -1133,6 +1152,14 @@ export function mountDesigner(el, ctx) {
       const status = form.querySelector('.ds-draft-status');
       try {
         const draft = inspectorValues(m, form);
+        if (draft.pantryLayout) {
+          const individual = form.querySelector('[data-section="Individual storage dimensions"]');
+          if (individual) individual.hidden = draft.pantryLayout !== (m.pantryLayout ?? 'split');
+          for (const item of form.querySelectorAll('[data-upper-shelves]'))
+            item.hidden = draft.pantryLayout !== 'split';
+          for (const item of form.querySelectorAll('[data-lower-zone]'))
+            item.hidden = draft.pantryLayout === 'drawers';
+        }
         const preview = buildProject({
           ...p,
           modules: p.modules.map((v) => (v.id === m.id ? { ...v, ...draft } : v)),
@@ -1587,7 +1614,7 @@ export function mountDesigner(el, ctx) {
     const m = active();
     if (
       action === 'pantryDrawers' ||
-      (action === 'open' && p.modules.some((m) => m.type === 'larderStorage' || m.drawersBehindDoors))
+      (action === 'open' && p.modules.some((m) => isStoragePantry(m.type) || m.drawersBehindDoors))
     ) {
       if (action === 'pantryDrawers') {
         modes.pantryDrawers = !modes.pantryDrawers || !modes.open;

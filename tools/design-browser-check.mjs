@@ -540,3 +540,43 @@ export async function verifyDoorReadyBase(browser, url) {
     await page.close();
   }
 }
+
+export async function verifyPantryLayouts(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    const dialog = page.locator('dialog[open]');
+    await page.goto(url);
+    await page.locator('#new-project').click();
+    await dialog.locator('[name=name]').fill('Half-height pantry test');
+    await dialog.locator('[name=layout]').selectOption('splitPantry');
+    await dialog.locator('[type=submit]').click();
+    await page.getByRole('button', { name: 'Edit shelves and drawers', exact: true }).click();
+    const layout = page.getByRole('combobox', { name: 'Pantry layout' });
+    const canvas = page.locator('canvas').first();
+    const snapshot = () => canvas.evaluate((c) => c.toDataURL());
+    const split = await snapshot();
+    await layout.selectOption('open');
+    await page.getByText('0 upper shelves', { exact: true }).waitFor();
+    const open = await snapshot();
+    assert.notEqual(open, split);
+    assert.equal(await page.locator('#ds-props [name=shelves]').isVisible(), false);
+    assert.equal(await page.locator('#ds-props [name=pantryDrawerZone]').isVisible(), true);
+    await layout.selectOption('drawers');
+    await page.locator('#ds-props [name=drawers]').fill('6');
+    await page.locator('#ds-props [name=pantryDrawerZone]').waitFor({ state: 'hidden' });
+    assert.notEqual(await snapshot(), open);
+    await page.getByRole('button', { name: 'Save shelf and drawer changes', exact: true }).click();
+    await page.getByText('Individual storage dimensions', { exact: true }).click();
+    await page.getByText('Drawers · column 1', { exact: true }).click();
+    assert.equal(await page.locator('[name="storage:full-df0-5:height"]').count(), 1);
+    await page.locator('[data-nav=review]').click();
+    await page.locator('[data-review=update]').click();
+    await page.getByRole('heading', { name: 'Cut planner' }).waitFor();
+    const titles = await page.locator('.part-panel tbody tr td:first-child').allTextContents();
+    assert.equal(titles.filter((s) => s.includes('/ Shelf ')).length, 0);
+    assert.equal(titles.filter((s) => s.includes('/ Drawer bottom')).length, 6);
+    console.log('PASS tall pantry layout switching, live preview and six full-height pull-out boxes');
+  } finally {
+    await page.close();
+  }
+}

@@ -1,3 +1,4 @@
+import { isStoragePantry } from './pantry.js';
 import { defaultRoom, footprint, makeModule, presets, uid } from './model.js';
 
 export const assemblyTypes = {
@@ -108,6 +109,8 @@ export const catalogGroups = {
     'larder',
     'drawerPantry',
     'larderStorage',
+    'splitPantry',
+    'trayPantry',
     'pullout',
   ],
   'Closets & storage': [
@@ -142,7 +145,7 @@ export function studioModule(type, roomSettings = {}) {
     m.y = room.wallHeight;
     m.height = Math.max(150, room.upperHeight - room.wallHeight);
   }
-  if (['larderStorage', 'openPulloutBase'].includes(type)) m.x = 150;
+  if (isStoragePantry(type) || type === 'openPulloutBase') m.x = 150;
   if (m.worktop !== 'none') m.height = room.workHeight - m.topThickness;
   return m;
 }
@@ -245,7 +248,7 @@ export function modulesForItem(key, { room, savedModules = [], savedAssemblies =
 export function placeInRoom(modules, existing, room) {
   const envelope = (m) => ({ ...footprint(m), y: Number(m.y), height: Number(m.height) });
   const obstacles = existing.map((v) => makeModule(v.type, v)).map(envelope);
-  const padding = modules.some((m) => ['larderStorage', 'openPulloutBase'].includes(m.type)) ? 150 : 0;
+  const padding = modules.some((m) => isStoragePantry(m.type) || m.type === 'openPulloutBase') ? 150 : 0;
   const baseX = Math.min(...modules.map((m) => m.x));
   const boxes = modules
     .map(envelope)

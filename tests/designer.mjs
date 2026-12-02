@@ -422,3 +422,30 @@ test('door-ready cabinet keeps the same trays and mounting positions when doors 
     );
   }
 });
+
+test('tall pantry layouts put pull-out trays in the lower half or throughout the cabinet', () => {
+  const m = item('splitPantry', {
+    pantryStorage: { 'df0-0': { elevation: 145 }, 'full-df0-0': { elevation: 155 } },
+  });
+  const fronts = (model) => model.solids.filter((s) => s.kind === 'front' && s.motion?.pantryDrawer);
+  const shelves = (model) => model.panels.filter((p) => p.key.startsWith('sh'));
+  const split = buildModule(m),
+    empty = buildModule({ ...m, pantryLayout: 'open' });
+  const full = buildModule({ ...m, pantryLayout: 'drawers', drawers: 6 });
+  assert.ok(m.doorsDeferred);
+  assert.equal(shelves(split).length, 3);
+  assert.equal(shelves(empty).length, 0);
+  assert.equal(shelves(full).length, 0);
+  assert.deepEqual(
+    fronts(split).map((s) => s.y),
+    fronts(empty).map((s) => s.y),
+  );
+  assert.ok(fronts(split).at(-1).y < m.height / 2);
+  assert.equal(fronts(full).length, 6);
+  assert.equal(fronts(full)[0].y, 155);
+  assert.ok(fronts(full).at(-1).y > m.height * 0.75);
+  assert.ok(full.panels.find((p) => p.key === 'db0-5'));
+  assert.equal(full.panels.find((p) => p.key === 'df0-0').pantryStorage.settingsKey, 'full-df0-0');
+  assert.equal(fronts(split)[0].y, 145);
+  assert.equal(buildModule(item('trayPantry')).m.pantryLayout, 'drawers');
+});

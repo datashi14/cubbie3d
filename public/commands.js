@@ -1,3 +1,4 @@
+import { isStoragePantry, pantryLayouts } from './designer/pantry.js';
 import { alignModes, alignmentChanges } from './designer/arrange.js';
 import { instantiateAssembly, assemblyTypes, placeInRoom } from './designer/catalog.js';
 import { checkComponents } from './designer/custom.js';
@@ -39,6 +40,7 @@ const moduleFields = {
   legInset: number(0, 600),
   blindWidth: dim,
   pantryDrawerZone: number(200, 2000),
+  pantryLayout: enumeration(...Object.keys(pantryLayouts)),
   pantryRackCount: number(0, 8, true),
   pantryRackDepth: number(25, 160),
   pantryFrontStyle: enumeration('shaker', 'slab'),
@@ -458,7 +460,7 @@ export function executeCommands(project, actions, workspace = {}) {
         break;
       }
       case 'add_cabinet': {
-        p.modules.push(makeModule(a.type, { x: nextX() + (a.type === 'larderStorage' ? 150 : 0), ...a }));
+        p.modules.push(makeModule(a.type, { x: nextX() + (isStoragePantry(a.type) ? 150 : 0), ...a }));
         break;
       }
       case 'edit_cabinet':
@@ -623,7 +625,10 @@ export function executeCommands(project, actions, workspace = {}) {
             if (['wall', 'hood', 'openUpper'].includes(m.type)) {
               m.y = r.wallHeight;
               m.height = r.upperHeight - r.wallHeight;
-            } else if (['larder', 'larderStorage', 'drawerPantry', 'fridge', 'pullout'].includes(m.type))
+            } else if (
+              isStoragePantry(m.type) ||
+              ['larder', 'drawerPantry', 'fridge', 'pullout'].includes(m.type)
+            )
               m.height = r.upperHeight;
             else if (m.worktop !== 'none') m.height = r.workHeight - (m.topThickness ?? 30);
           }

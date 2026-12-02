@@ -111,6 +111,8 @@ function chooseProject() {
     ['openPulloutBase', 'Open pull-out base · doors later'],
     ['wall', 'Upper cabinet'],
     ['larderStorage', 'Tall pantry with door racks'],
+    ['splitPantry', 'Tall pantry · half shelves, half pull-outs'],
+    ['trayPantry', 'Tall pantry · full-height pull-outs'],
     ['drawerPantry', 'Tall pantry with pull-out drawers'],
     ['bookcase', 'Bookcase'],
     ['custom', 'Custom furniture'],

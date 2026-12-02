@@ -1,3 +1,4 @@
+import { isStoragePantry } from './pantry.js';
 import { cleanMm } from '../measurement.js';
 import { getUnits, formatLength, lengthWithUnit } from '../units.js';
 import { worldPoint, footprint } from './model.js';
@@ -262,7 +263,7 @@ export function createView(canvas, data, options = {}) {
           const width = Math.hypot(...next.map((value, k) => value - origin[k]));
           const height = Math.hypot(...opposite.map((value, k) => value - origin[k]));
           const tiles =
-            (m.type === 'larderStorage' || m.drawersBehindDoors) && (width > 150 || height > 150)
+            (isStoragePantry(m.type) || m.drawersBehindDoors) && (width > 150 || height > 150)
               ? faceTiles(ps, width, height)
               : [{ ps }];
           for (const tile of tiles)
