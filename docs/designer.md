@@ -98,3 +98,9 @@ Choose **Open pull-out base · doors later** to start with two exposed trays and
 ## Switch tall pantry layouts
 
 In **Edit shelves and drawers → Pantry layout**, choose **Upper shelves + lower pull-outs**, **Open upper bay + lower pull-outs**, or **Full-height pull-outs**. The first two use the measured lower drawer zone. Full-height pull-outs spread the drawer count through the cabinet height and use their own individual drawer elevations. Upper shelf measurements stay saved for the next time you select the split layout. The **Tall pantry · half shelves, half pull-outs** and **Tall pantry · full-height pull-outs** presets start with the doors deferred.
+
+## Start from a shop packet
+
+Open **Shop packet** from the cut planner, **Before cutting**, or the top of the designer. Print the parts schedule, numbered saw passes, face and edge drilling cards, glue contact diagrams, and assembly checklist as one packet. Use the same part IDs from cutting through assembly. The packet uses the current drawing and retains manual parts. Review any parts that the optimizer could not place and confirm purchased hardware hole patterns on scrap.
+
+Choose **Side** for an orthographic side view. Click a component in the drawing or choose it in **Parts** to see its width, height and depth. A selected shelf includes a deflection map, modeled support reactions and an exaggerated side profile. **Shelf sag** colors the shelf surfaces in 3D. Choose a bar, knob, cup, edge pull, push-to-open latch or Gola profile in **Doors and drawers**. Adjust applicable placement dimensions and use the selected edge pull's fitting template. Gola and edge pulls have top or bottom positions.

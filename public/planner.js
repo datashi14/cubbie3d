@@ -7,7 +7,7 @@ import {
   lengthInput,
   lengthFormData,
 } from './units.js';
-import { icon, esc, formDialog, uid, download } from './ui.js';
+import { icon, esc, formDialog, uid, download, partCode } from './ui.js';
 export const colors = [
   '#a9c6a8',
   '#e9ce93',
@@ -20,8 +20,7 @@ export const colors = [
 ];
 const num = (n) => Number(Number(n).toFixed(1)).toLocaleString();
 const btn = (id, i, t, k = '') => `<button type="button" id="${id}" class="${k}">${icon(i)}${t}</button>`;
-const partCode = (rows, id) => 'P' + String(rows.findIndex((r) => r.id === id) + 1).padStart(2, '0');
-export function drawSheet(sh, rows, selected, marks = [], sheetIndex = 0) {
+export function drawSheet(sh, rows, selected, marks = [], sheetIndex = 0, showPasses = false) {
   if (!sh)
     return '<div class="empty-map">Add a part that fits the selected sheet to see its cutting layout.</div>';
   const W = 920,
@@ -58,7 +57,34 @@ export function drawSheet(sh, rows, selected, marks = [], sheetIndex = 0) {
       return `<g data-pick="${esc(p.id)}" class="map-piece" role="button" tabindex="0" aria-label="${esc(p.name)} ${formatLength(p.width)} by ${formatLength(p.height)}"><title>${esc(p.name)} · ${formatLength(p.width)} × ${formatLength(p.height)} ${getUnits()}</title><clipPath id="clip${id}-${i}"><rect x="${x + 2}" y="${y + 2}" width="${Math.max(0, pw - 4)}" height="${Math.max(0, ph - 4)}"/></clipPath><rect x="${x}" y="${y}" width="${pw}" height="${ph}" fill="${fill}" stroke="${sel ? '#174e40' : '#647665'}" stroke-width="${sel ? 3 : 1.4}"/><g clip-path="url(#clip${id}-${i})"><rect x="${x}" y="${y}" width="${pw}" height="${ph}" fill="url(#grain${id})"/>${pw > 33 && ph > 22 ? `<text x="${x + 11}" y="${y + 21}" fill="#253f33" font-weight="700" font-size="14">${partCode(rows, p.id)}</text>` : ''}${pw > 83 && ph > 46 ? `<text x="${x + 11}" y="${y + 41}" fill="#3a4a3e" font-size="14">${esc(p.name)}</text>` : ''}${pw > 82 && ph > 71 ? `<text x="${x + 11}" y="${y + ph - 11}" fill="#465246" font-size="12">${formatLength(p.width)} × ${formatLength(p.height)}</text>` : ''}</g>${lines.map(([x1, y1, x2, y2], k) => (p.edges[k] ? `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#a56526" stroke-width="2.7"/>` : '')).join('')}</g>`;
     })
     .join('');
-  return `<svg class="sheet-drawing" viewBox="0 0 985 ${h + 62}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${blankType(sh)} ${sheetIndex + 1} cutting layout"><defs><pattern id="hatch${id}" patternUnits="userSpaceOnUse" width="9" height="9"><rect width="9" height="9" fill="#e9ece2"/><path d="m-2 2 4-4m-2 11 9-9m-2 11 4-4" stroke="#c6cbbd" stroke-width="1"/></pattern><pattern id="keep${id}" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#d7eace"/><path d="m0 8 8-8m-8 0 8 8" stroke="#95ad94"/></pattern><pattern id="grain${id}" width="210" height="69" patternUnits="userSpaceOnUse" patternTransform="rotate(-1)"><g stroke="#594b36" opacity=".12" fill="none" stroke-width=".7"><path d="M-5 9Q30 4 66 9T130 8T215 10 M-5 15Q26 11 75 17T151 17T215 15 M-5 38Q25 42 58 34T135 30T215 38 M-5 42Q22 45 64 38T145 35T215 42 M-5 59Q48 63 104 56T215 59"/></g></pattern></defs><g stroke="#83918a" stroke-width="1"><path d="M${x0} 17H${x0 + w} M${x0} 12v10 M${x0 + w} 12v10 M${x0 - 15} ${y0}v${h} M${x0 - 20} ${y0}h10 M${x0 - 20} ${y0 + h}h10"/></g><g fill="#4a5e53" text-anchor="middle" font-size="14" font-family="monospace"><rect fill="#f3f5ee" x="${x0 + w / 2 - 48}" y="5" width="96" height="20"/><text x="${x0 + w / 2}" y="21">${lengthWithUnit(sh.width)}</text><g transform="translate(${x0 - 16} ${y0 + h / 2}) rotate(-90)"><rect x="-46" y="-11" width="92" height="21" fill="#f3f5ee"/><text y="5">${lengthWithUnit(sh.height)}</text></g></g><rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#e4e6d9" stroke="#546354" stroke-width="2"/>${offcuts}${pieces}</svg>`;
+  const sawPasses = showPasses
+    ? sh.passes
+        .map((pass, i) => {
+          const x1 = x0 + (pass.axis === 'X' ? pass.at : pass.from) * scale;
+          const x2 = x0 + (pass.axis === 'X' ? pass.at : pass.to) * scale;
+          const y1 = y0 + (pass.axis === 'X' ? pass.from : pass.at) * scale;
+          const y2 = y0 + (pass.axis === 'X' ? pass.to : pass.at) * scale;
+          return (
+            '<g><line x1="' +
+            x1 +
+            '" x2="' +
+            x2 +
+            '" y1="' +
+            y1 +
+            '" y2="' +
+            y2 +
+            '" stroke="#193f69" stroke-width="1.5" stroke-dasharray="4 2"/><text x="' +
+            ((x1 + x2) / 2 + 3) +
+            '" y="' +
+            ((y1 + y2) / 2 - 3) +
+            '" font-size="10" fill="#193f69">' +
+            (i + 1) +
+            '</text></g>'
+          );
+        })
+        .join('')
+    : '';
+  return `<svg class="sheet-drawing" viewBox="0 0 985 ${h + 62}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${blankType(sh)} ${sheetIndex + 1} cutting layout"><defs><pattern id="hatch${id}" patternUnits="userSpaceOnUse" width="9" height="9"><rect width="9" height="9" fill="#e9ece2"/><path d="m-2 2 4-4m-2 11 9-9m-2 11 4-4" stroke="#c6cbbd" stroke-width="1"/></pattern><pattern id="keep${id}" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#d7eace"/><path d="m0 8 8-8m-8 0 8 8" stroke="#95ad94"/></pattern><pattern id="grain${id}" width="210" height="69" patternUnits="userSpaceOnUse" patternTransform="rotate(-1)"><g stroke="#594b36" opacity=".12" fill="none" stroke-width=".7"><path d="M-5 9Q30 4 66 9T130 8T215 10 M-5 15Q26 11 75 17T151 17T215 15 M-5 38Q25 42 58 34T135 30T215 38 M-5 42Q22 45 64 38T145 35T215 42 M-5 59Q48 63 104 56T215 59"/></g></pattern></defs><g stroke="#83918a" stroke-width="1"><path d="M${x0} 17H${x0 + w} M${x0} 12v10 M${x0 + w} 12v10 M${x0 - 15} ${y0}v${h} M${x0 - 20} ${y0}h10 M${x0 - 20} ${y0 + h}h10"/></g><g fill="#4a5e53" text-anchor="middle" font-size="14" font-family="monospace"><rect fill="#f3f5ee" x="${x0 + w / 2 - 48}" y="5" width="96" height="20"/><text x="${x0 + w / 2}" y="21">${lengthWithUnit(sh.width)}</text><g transform="translate(${x0 - 16} ${y0 + h / 2}) rotate(-90)"><rect x="-46" y="-11" width="92" height="21" fill="#f3f5ee"/><text y="5">${lengthWithUnit(sh.height)}</text></g></g><rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#e4e6d9" stroke="#546354" stroke-width="2"/>${offcuts}${pieces}${sawPasses}</svg>`;
 }
 function offcutKey(s, r, i) {
   return [i, s.material, s.thickness, s.width, s.height, r.x, r.y, r.width, r.height].join('|');
@@ -213,7 +239,7 @@ export function mountPlanner(el, ctx) {
     const alternative = smallerBlank(sh, Number(s.margin ?? 10));
     const metric = (i, t, v, u, sub) =>
       `<div class="metric"><div class="metric-label">${icon(i, 16)}${t}</div><div class="metric-value">${v}<small>${u}</small></div><div class="metric-note">${sub}</div></div>`;
-    el.innerHTML = `<div class="page-title"><div><div class="project-tag">${icon('folder', 15)}${esc(p.name)}</div><h1>Cut planner</h1><p>Arrange parts, compare yields, and prepare your cutting sheets.</p></div><div class="actions">${btn('print', 'print', 'Print plan')}${btn('add', 'plus', 'Add part', 'primary')}</div></div>
+    el.innerHTML = `<div class="page-title"><div><div class="project-tag">${icon('folder', 15)}${esc(p.name)}</div><h1>Cut planner</h1><p>Arrange parts, compare yields, and prepare your cutting sheets.</p></div><div class="actions">${btn('shop-packet', 'print', 'Shop packet')}${btn('print', 'print', 'Print plan')}${btn('add', 'plus', 'Add part', 'primary')}</div></div>
  <div class="metrics">${metric('ring', 'Material yield', num(plan.utilization), '%', plan.placed + ' of ' + plan.count + ' pieces placed')}${metric('layers', 'Full sheets used', plan.fullSheets, '', supplyTotals(plan))}${metric('ruler', 'Cut length', distanceValue(plan.cutLength), distanceUnit(), distanceValue(plan.edgeLength) + ' ' + distanceUnit() + ' of edge banding')}</div>
  ${plan.invalid.length || plan.unplaced.length ? `<div class="warning" role="alert">${icon('info')}Check these parts: ${esc([...new Set([...plan.invalid, ...plan.unplaced].map((r) => r.name))].join(', '))}. Verify size, quantity, rotation, and available stock.</div>` : ''}
  <div class="plan-grid"><section class="panel map-panel"><header class="panel-head"><div><span class="panel-icon">${icon('plan', 17)}</span><h2>Cutting layout</h2></div><button class="icon-btn" id="enlarge" title="Enlarge layout" aria-label="Enlarge layout">${icon('expand', 16)}</button></header><div class="canvas-top"><select id="sheet" aria-label="Current sheet or offcut">${plan.sheets.map((sheet, i) => `<option value="${i}" ${i === idx ? 'selected' : ''}>${blankLabel(sheet, i)} · ${esc(sheet.material)}${sheet.thickness ? ' · ' + lengthWithUnit(sheet.thickness) : ''}</option>`).join('') || '<option>No sheets</option>'}</select>${sh?.stockName ? '<span>' + esc(sh.stockName) + '</span>' : ''}</div><div class="canvas" id="drawing">${drawSheet(sh, rows, selected, p.keptOffcuts, idx)}</div><div class="legend"><span><i class="key cut"></i>Part</span><span><i class="key off"></i>Offcut</span><span><i class="key band"></i>Edge banding</span><span class="unit">${getUnits()}</span></div>${alternative ? '<p class="blank-tip">' + esc(alternative) + '</p>' : ''}</section>
@@ -243,6 +269,7 @@ export function mountPlanner(el, ctx) {
         },
         'Apply to all parts',
       );
+    el.querySelector('#shop-packet').onclick = () => ctx.printShopPacket();
     el.querySelector('#print').onclick = () => printPlan(ctx);
     el.querySelector('#add').onclick = () => editPart(ctx);
     el.querySelector('#enlarge').onclick = () => {

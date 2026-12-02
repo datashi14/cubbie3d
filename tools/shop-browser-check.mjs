@@ -102,11 +102,42 @@ export async function verifyShopOutputs(browser, url) {
     const dims = pngDimensions(elevPng.bytes);
     assert.equal(Math.max(...dims), 2400);
     assert.ok(Math.min(...dims) > 500);
+    await page.locator('#new-project').click();
+    await dialog.locator('[name=name]').fill('Shop packet pantry');
+    await dialog.locator('[name=layout]').selectOption('splitPantry');
+    await dialog.locator('[type=submit]').click();
+    await page.locator('[data-d=Parts]').click();
+    const shelf = page.locator('#ds-part option').filter({ hasText: 'Shelf 1.1' });
+    await page.locator('#ds-part').selectOption(await shelf.getAttribute('value'));
+    await page
+      .locator('.ds-component-size')
+      .getByText(/Width.*Height.*Depth/)
+      .waitFor();
+    await page.getByRole('heading', { name: 'Shelf under load', exact: true }).waitFor();
+    const canvas = page.locator('canvas').first();
+    const before = await canvas.evaluate((c) => c.toDataURL());
+    await page.getByRole('button', { name: 'Side', exact: true }).click();
+    assert.notEqual(await canvas.evaluate((c) => c.toDataURL()), before);
+    await page.locator('[data-d=sag]').click();
+    await page.locator('[data-d=Cabinet]').click();
+    await page.getByText('Doors and drawers', { exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Leave doors off for now' }).uncheck();
+    await page.locator('[name=handle]').selectOption('knob');
+    await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
+    await page.locator('[data-nav=planner]').click();
+    const shop = await documentWindow(page, '#shop-packet');
+    assert.ok(shop.pages > 3);
+    await shop.popup.getByRole('heading', { name: 'Mark, drill and glue' }).waitFor();
+    await shop.popup.getByText('Dry-fit and assemble', { exact: true }).waitFor();
+    assert.ok((await shop.popup.locator('.glue-zone').count()) >= 4);
+    assert.ok((await shop.popup.getByText('Handle fixing', { exact: true }).count()) >= 1);
+    assert.match(await shop.popup.locator('article').nth(1).innerText(), /Cut sheet|Cut offcut/);
+    await shop.popup.close();
     assert.deepEqual(failures, []);
     console.log(
       'PASS ' +
         drill.pages +
-        '-page drilling PDF, joined stone PDF with both cutout datums, router SVG/DXF, elevation SVG/PNG and 2800 × 2100 branded presentation PNG',
+        '-page drilling PDF, joined stone PDF with both cutout datums, router SVG/DXF, elevation SVG/PNG and 2800 × 2100 branded presentation PNG, selected dimensions, shelf load view and combined shop packet',
     );
   } finally {
     await context.close();

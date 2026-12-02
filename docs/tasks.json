@@ -77,6 +77,10 @@
         "Construct custom pieces from positioned panels with per-panel material or thickness, with undo, previews and generated cut rows."
       ],
       [
+        "done",
+        "Inspect selected component dimensions and shelf deflection from the side, and customize handles with placement and fixing marks."
+      ],
+      [
         "next",
         "Extend exact hardware and appliance coverage and verify opening sweeps against more real installations."
       ]
@@ -87,7 +91,8 @@
     "area": "Shop drawings and physical validation",
     "tests": [
       "tests/designer.mjs",
-      "tools/shop-browser-check.mjs"
+      "tools/shop-browser-check.mjs",
+      "tests/shop-packet.mjs"
     ],
     "tasks": [
       [
@@ -101,6 +106,10 @@
       [
         "done",
         "Export SVG/DXF notch contours and dimensioned elevations. Generate branded presentation PNGs."
+      ],
+      [
+        "done",
+        "Print one shop packet with ordered saw passes, shared part IDs, face and edge drilling, modeled glue-contact diagrams and an assembly checklist."
       ],
       [
         "next",

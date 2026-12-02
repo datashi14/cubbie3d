@@ -85,7 +85,9 @@ export function mountReview(el, ctx) {
     plan.fullSheets +
     ' full sheets · ' +
     plan.offcutsUsed +
-    ' offcuts</p></div></div><div class="review-grid">' +
+    ' offcuts</p></div><div class="actions">' +
+    task('Shop packet', 'shopPacket') +
+    '</div></div><div class="review-grid">' +
     section(
       'Drawing and cut list',
       stale
@@ -133,6 +135,7 @@ export function mountReview(el, ctx) {
     const b = event.target.closest('button');
     if (!b) return;
     if (b.dataset.focus) ctx.focusModule(b.dataset.focus);
+    else if (b.dataset.review === 'shopPacket') ctx.printShopPacket();
     else if (b.dataset.review === 'update') ctx.onParts(r.generated);
     else if (b.dataset.review) ctx.navigate(b.dataset.review);
   };

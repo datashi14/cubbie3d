@@ -3,7 +3,7 @@ import { cleanMm, fitEpsilon, rangesOverlap } from '../measurement.js';
 import { startingPanels, buildCustom } from './custom.js';
 import { drawerKits } from './drawer-kits.js';
 import { combineRuns } from './runs.js';
-import { plateSag } from './sag.js';
+import { shelfDeflection } from './sag.js';
 import { buildReference, referenceTypes } from './references.js';
 import { buildFrame, furnitureTypes } from './furniture.js';
 // All production geometry uses millimetres. X is cabinet width, Y is height,
@@ -123,6 +123,11 @@ export function makeModule(type = 'base', values = {}) {
     drawerMaterial: 'Drawer board 16 mm',
     hinge: 'Concealed 35 mm',
     pullSpacing: 96,
+    pullHeight: 72,
+    pullInset: 38,
+    pullOrientation: 'auto',
+    edgePullPosition: 'top',
+    golaPosition: 'top',
     paintRAL: '',
     sheen: 'Matt',
     ...(Object.hasOwn(referenceTypes, type)
@@ -271,7 +276,19 @@ export function buildModule(input) {
   };
   const solid = (name, x, y, z, w, h, d, color, options = {}) => {
     if (Math.min(w, h, d) <= 0) return;
-    const s = { name, x, y, z, w, h, d, color, moduleId: m.id, ...options };
+    const s = {
+      name,
+      x,
+      y,
+      z,
+      w,
+      h,
+      d,
+      color,
+      moduleId: m.id,
+      componentId: m.id + ':solid:' + solids.length,
+      ...options,
+    };
     solids.push(s);
     return s;
   };
@@ -487,6 +504,80 @@ export function buildModule(input) {
   function hw(name, x, y, z, w, h, d, motion) {
     solid(name, x, y, z, w, h, d, '#585852', { kind: 'hardware', motion });
   }
+  function fitHandle(panel, x, y, z, motion, hingeRight) {
+    if (!panel) return;
+    const drawer = hingeRight === undefined;
+    const style = m.handle;
+    if (style === 'push') {
+      addHardware('OPEN', 'Push latch', 1);
+      return;
+    }
+    if (!['bar', 'knob', 'cup', 'edgePull'].includes(style)) return;
+    const inset = Number(m.pullInset ?? 38);
+    const twoHorizontal = style === 'cup' || (style === 'bar' && m.pullOrientation === 'horizontal');
+    const effectiveInset = twoHorizontal ? Math.max(inset, Number(m.pullSpacing) / 2 + 4) : inset;
+    const px = drawer ? panel.width / 2 : hingeRight ? effectiveInset : panel.width - effectiveInset;
+    const py = panel.height * (Number(m.pullHeight ?? 72) / 100);
+    if (style === 'edgePull') {
+      const width = Math.min(100, panel.width - 8);
+      if (width <= 0) return;
+      const edgeY = m.edgePullPosition === 'bottom' ? y : y + panel.height - 8;
+      hw(
+        'Edge pull',
+        x + clamp(px - width / 2, 0, panel.width - width),
+        edgeY,
+        z + panel.thickness,
+        width,
+        8,
+        16,
+        motion,
+      );
+      addHardware('EDGE-PULL', 'Edge pull', 1);
+      panel.ops.push({
+        kind: 'Edge pull',
+        note:
+          'Fit on the ' + m.edgePullPosition + ' edge. Transfer fixing positions from the purchased pull.',
+      });
+      return;
+    }
+    const vertical =
+      style === 'bar' && (m.pullOrientation === 'vertical' || (m.pullOrientation === 'auto' && !drawer));
+    const spacing = style === 'knob' ? 0 : Number(m.pullSpacing);
+    const width = vertical || style === 'knob' ? (style === 'knob' ? 24 : 10) : spacing + 4;
+    const height = vertical ? spacing + 4 : style === 'knob' ? 24 : style === 'cup' ? 25 : 10;
+    const label = { bar: 'Bar pull', knob: 'Knob', cup: 'Cup pull' }[style];
+    const marks = spacing ? [-spacing / 2, spacing / 2] : [0];
+    const edgeX = vertical ? 0 : spacing / 2,
+      edgeY = vertical ? spacing / 2 : 0;
+    if (
+      px - edgeX < 2.5 ||
+      px + edgeX > panel.width - 2.5 ||
+      py - edgeY < 2.5 ||
+      py + edgeY > panel.height - 2.5
+    ) {
+      addWarn(panel.label + ' handle fixing positions fall outside the front');
+    } else
+      for (const offset of marks)
+        drill(
+          panel,
+          px + (vertical ? 0 : offset),
+          py + (vertical ? offset : 0),
+          5,
+          panel.thickness,
+          'Handle fixing',
+        );
+    hw(
+      label,
+      x + px - width / 2,
+      y + py - height / 2,
+      z + panel.thickness,
+      width,
+      height,
+      style === 'knob' ? 20 : 14,
+      motion,
+    );
+    addHardware({ bar: 'PULL', knob: 'KNOB', cup: 'CUP-PULL' }[style], label, 1);
+  }
   let sides = [];
   if (!emptyBay) {
     sides = [
@@ -583,6 +674,18 @@ export function buildModule(input) {
         boxH - 2 * t,
         usableD,
       );
+    function estimateShelf(panel, pins) {
+      panel.deflection = shelfDeflection(panel.width, panel.height, panel.thickness, {
+        load: m.load,
+        modulus: m.modulus,
+        creep: m.creep,
+        pins,
+        rear: m.rearSupport,
+        centre: m.centreSupport,
+        lamination: m.lamination,
+      });
+      panel.sag = panel.deflection.max;
+    }
     const dividerAt = (i) => panels.find((p) => p.key === 'div' + i);
     for (let c = 0; c < col; c++) {
       const cx = left + t + c * (cell + t);
@@ -591,8 +694,8 @@ export function buildModule(input) {
       const drawers = clamp(Math.floor(sections.drawers ?? m.drawers), 0, 20);
       const available = boxH - 2 * t;
       const railOn = sections.rail ?? m.rail;
-      if (internalDrawers && drawers > 0 && shelves > 0 && m.drawerDivider !== false)
-        board(
+      if (internalDrawers && drawers > 0 && shelves > 0 && m.drawerDivider !== false) {
+        const separator = board(
           'pantry-divider-' + c,
           'Shelf above drawers',
           'xz',
@@ -604,6 +707,8 @@ export function buildModule(input) {
           shelfDepth,
           { kind: 'shelf' },
         );
+        if (separator) estimateShelf(separator, false);
+      }
       if (!openAppliance)
         for (let n = 0; n < shelves; n++) {
           const shelfKey = 'sh' + c + '-' + n;
@@ -633,15 +738,7 @@ export function buildModule(input) {
             max: H - t,
           });
           if (!shelf) continue;
-          shelf.sag = plateSag(cell, shelf.height, t, {
-            load: m.load,
-            modulus: m.modulus,
-            creep: m.creep,
-            pins: m.adjustable,
-            rear: m.rearSupport,
-            centre: m.centreSupport,
-            lamination: m.lamination,
-          });
+          estimateShelf(shelf, m.adjustable);
           if (cell > 50 * t && n === 0) addWarn('Shelf span exceeds 50 board thicknesses');
           if (m.adjustable) {
             addHardware('PIN-5', '5 mm shelf pin', 4);
@@ -683,6 +780,20 @@ export function buildModule(input) {
                   { edges: [false, false, false, false] },
                 ),
               );
+              if (plies.every(Boolean) && !plies.some((p) => p.ops.some((op) => op.kind === 'Edited face'))) {
+                const [first, second] = plies;
+                first.glueRegions = [
+                  {
+                    face: 'Mating face toward second ply',
+                    x: 0,
+                    y: 0,
+                    width: first.width,
+                    height: first.height,
+                    mateKey: second.key,
+                    label: 'Laminate the mounting pair',
+                  },
+                ];
+              }
               return plies[side === 0 ? 1 : 0];
             })
           : [];
@@ -703,12 +814,14 @@ export function buildModule(input) {
             overlay = m.type === 'drawerPantry' && !m.inset ? t : 0,
             frontWidth = drawerWidth - g + 2 * overlay,
             frontH = internalDrawers ? dimensions.height : unit - g - (m.handle === 'gola' ? 30 : 0);
+          const frontY =
+            y + g / 2 + (!internalDrawers && m.handle === 'gola' && m.golaPosition === 'bottom' ? 30 : 0);
           const drawerFront = board(
             frontKey,
             'Drawer front ' + (c + 1) + '.' + (n + 1),
             'xy',
             drawerX + g / 2 - overlay,
-            y + g / 2,
+            frontY,
             drawerFaceZ,
             frontWidth,
             frontH,
@@ -779,21 +892,8 @@ export function buildModule(input) {
               note:
                 'Use the fixing jig and installation drawing supplied with ' + m.runner + ' ' + nl + ' mm.',
             });
-            if (!internalDrawers && m.handle === 'bar') {
-              hw(
-                'Drawer pull',
-                drawerX + drawerWidth / 2 - m.pullSpacing / 2,
-                y + frontH * 0.72,
-                drawerFaceZ + t,
-                m.pullSpacing + 4,
-                9,
-                14,
-                slide,
-              );
-              addHardware('PULL', 'Bar pull', 1);
-              for (const offset of [-m.pullSpacing / 2, m.pullSpacing / 2])
-                drill(f, frontWidth / 2 + offset, frontH * 0.72, 5, t, 'Handle fixing');
-            }
+            if (!internalDrawers)
+              fitHandle(drawerFront, drawerX + g / 2 - overlay, y + g / 2, drawerFaceZ, slide);
             continue;
           }
           const bw = drawerWidth - 26,
@@ -810,7 +910,7 @@ export function buildModule(input) {
           const bx = drawerX + 13,
             bz = drawerFaceZ - bd,
             by = y + 12;
-          board('db' + c + '-' + n, 'Drawer bottom', 'xz', bx, by, bz, bw, t, bd, {
+          const drawerBottom = board('db' + c + '-' + n, 'Drawer bottom', 'xz', bx, by, bz, bw, t, bd, {
             kind: 'drawer',
             motion: slide,
           });
@@ -830,6 +930,22 @@ export function buildModule(input) {
               kind: 'drawer',
               motion: slide,
             });
+          if (drawerBottom) {
+            const w = drawerBottom.width,
+              d = drawerBottom.height;
+            const key = c + '-' + n;
+            // The side walls sit on the wide faces along the two outer strips.
+            // The front and rear ends fit between the side walls.
+            drawerBottom.glueRegions = [
+              { x: 0, y: 0, width: t, height: d, mateKey: 'ds' + key + 'L' },
+              { x: w - t, y: 0, width: t, height: d, mateKey: 'ds' + key + 'R' },
+              { x: t, y: 0, width: w - 2 * t, height: t, mateKey: 'de' + key + 'B' },
+              { x: t, y: d - t, width: w - 2 * t, height: t, mateKey: 'de' + key + 'F' },
+            ]
+              .filter((region) => region.width > 0 && region.height > 0)
+              .map((region) => ({ ...region, face: 'inside', label: 'Drawer wall contact' }));
+            if (drawerBottom.ops.some((op) => op.kind === 'Edited face')) delete drawerBottom.glueRegions;
+          }
           for (const [post, face] of internalDrawers
             ? mounting.map((post) => [post, 'inside'])
             : [
@@ -849,23 +965,8 @@ export function buildModule(input) {
               );
           }
           addHardware('RUN-' + m.runner + '-' + bd, m.runner + ' runners, ' + bd + ' mm (pair)', 1);
-          if (!internalDrawers && m.handle === 'bar') {
-            hw(
-              'Drawer pull',
-              drawerX + drawerWidth / 2 - m.pullSpacing / 2,
-              y + frontH * 0.72,
-              drawerFaceZ + t,
-              m.pullSpacing + 4,
-              9,
-              14,
-              slide,
-            );
-            addHardware('PULL', 'Bar pull', 1);
-            const f = panels.find((v) => v.key === 'df' + c + '-' + n);
-            for (const offset of [-m.pullSpacing / 2, m.pullSpacing / 2])
-              drill(f, frontWidth / 2 + offset, frontH * 0.72, 5, t, 'Handle fixing');
-          }
-          if (!internalDrawers && m.handle === 'push') addHardware('OPEN', 'Push latch', 1);
+          if (!internalDrawers)
+            fitHandle(drawerFront, drawerX + g / 2 - overlay, y + g / 2, drawerFaceZ, slide);
         }
         if (m.innerDrawer) {
           addHardware('INNER-' + Math.floor(cell), 'Purchased inner drawer kit', 1);
@@ -916,7 +1017,7 @@ export function buildModule(input) {
   if (!['Oven', 'Refrigerator'].includes(m.appliance))
     for (let n = 0; n < count; n++) {
       const x = left + insert + g + (blind && m.hand === 'right' ? blindWidth : 0) + n * (frontW + g),
-        y = leg + insert + g,
+        y = leg + insert + g + (m.handle === 'gola' && m.golaPosition === 'bottom' ? 30 : 0),
         h = boxH - 2 * (g + insert) - (m.handle === 'gola' ? 30 : 0),
         z = m.inset ? D - t : D;
       const hingeRight = count === 1 ? m.hand === 'right' : n % 2 === 1;
@@ -1061,14 +1162,7 @@ export function buildModule(input) {
         }
         addHardware('HINGE-' + m.hinge, m.hinge + ' hinge and plate', nh);
       }
-      if (m.handle === 'bar') {
-        const px = hingeRight ? 38 : frontW - 38,
-          py = h * 0.72;
-        hw('Door pull', x + px - 5, y + py - m.pullSpacing / 2, z + t, 10, m.pullSpacing + 4, 15, motion);
-        for (const dy of [-m.pullSpacing / 2, m.pullSpacing / 2])
-          drill(p, px, py + dy, 5, t, 'Handle fixing');
-        addHardware('PULL', 'Bar pull', 1);
-      } else if (m.handle === 'push') addHardware('OPEN', 'Push latch', 1);
+      fitHandle(p, x, y, z, motion, hingeRight);
     }
   function purchased(key, name, category, w, h, thickness, mat, extras = {}) {
     bought.push({
@@ -1211,9 +1305,16 @@ export function buildModule(input) {
     const code = m.type === 'larder' ? 'V' : m.drawers > 1 ? 'C' : 'L';
     addHardware('GOLA-' + code, 'Gola ' + code + ' rail, ' + boxW + ' mm', 1);
     addHardware('GOLA-BR', 'Profile bracket', 2);
+    const lowerGola = m.golaPosition === 'bottom';
+    solid('Recessed Gola profile', left, lowerGola ? leg : leg + boxH - 30, D - 13, boxW, 30, 12, '#555b55', {
+      kind: 'hardware',
+    });
+
     for (const p of sides.filter(Boolean)) {
       p.notch = { width: 22, height: 46 };
-      p.notches = [{ bottom: p.height - 46, top: p.height, depth: 22 }];
+      p.notches = [
+        lowerGola ? { bottom: 0, top: 46, depth: 22 } : { bottom: p.height - 46, top: p.height, depth: 22 },
+      ];
       if (code === 'C') {
         const drawerCount = Math.max(1, Math.floor(m.drawers));
         const step = (boxH - 2 * t) / drawerCount;

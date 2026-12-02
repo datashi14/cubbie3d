@@ -69,3 +69,6 @@ export function formDialog(title, html, submit, label = 'Save changes') {
   d.showModal();
   return d;
 }
+
+export const partCode = (rows, id) =>
+  'P' + String(rows.findIndex((row) => row.id === id) + 1).padStart(2, '0');

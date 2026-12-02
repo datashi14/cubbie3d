@@ -74,6 +74,18 @@ export function buildFrame(m, board, addWarn) {
           post,
           { edges: [false, false, false, false] },
         );
+        if (leg && index === 1 && !leg.ops.some((op) => op.kind === 'Edited face'))
+          leg.glueRegions = [
+            {
+              face: 'Mating face toward second ply',
+              x: 0,
+              y: 0,
+              width: leg.width,
+              height: leg.height,
+              mateKey: 'leg-' + end + '-' + side + '-2',
+              label: 'Laminate the leg pair',
+            },
+          ];
         leg?.ops.push({
           kind: 'Leg lamination',
           note: 'Face-laminate the two matching strips, align their ends and finish the exposed edges together.',

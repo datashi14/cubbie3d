@@ -3,7 +3,9 @@ import { assemblyTypes, modulesForItem, roomTemplates, createRoomLayout } from '
 import { icon, esc, uid, formDialog } from './ui.js';
 import { optimize, defaultSettings } from './optimizer.js';
 import { copyProject } from './ops-backup.js';
-import { mountPlanner } from './planner.js';
+import { mountPlanner, drawSheet } from './planner.js';
+import { prepareShopPacket, shopPacketHtml } from './shop-packet.js';
+import { printSheet } from './designer/documents.js';
 import { defaultRoom, buildProject, toCutParts } from './designer/model.js';
 const storeKey = 'cubbie3d.workspace.v1';
 const views = {
@@ -238,6 +240,16 @@ const ctx = {
       p.settings,
       state.stock.filter((r) => r.sourceProjectId !== p.id),
     );
+  },
+  printShopPacket() {
+    const p = active();
+    const packet = prepareShopPacket(p, state.stock);
+    if (!packet.rows.length) return notify('Add a cabinet or a cut-list part before printing.');
+    try {
+      printSheet('Shop packet · ' + p.name, shopPacketHtml(p, packet, drawSheet));
+    } catch (error) {
+      notify(error.message);
+    }
   },
   onParts(parts) {
     const p = active();

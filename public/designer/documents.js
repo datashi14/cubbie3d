@@ -136,7 +136,7 @@ export function printSheet(title, body, lang = 'en') {
       esc(lang) +
       '"><head><meta charset="utf-8"><title>' +
       esc(title) +
-      '</title><style>@page{size:A4 portrait;margin:13mm}*{box-sizing:border-box}body{font:14px system-ui;color:#20362b;margin:0;background:#f5f5f2}article{max-width:800px;background:white;margin:16px auto;padding:26px;break-before:page}article:first-child{break-before:auto}h1,h2{margin:.5em 0}h3{margin-top:1.5em}table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:5px;border-bottom:1px solid #ccc;text-align:left}tr{break-inside:avoid}header{position:sticky;top:0;background:#234838;color:white;padding:8px 20px}button{padding:8px 16px}svg{width:100%;max-height:85mm;display:block}small{color:#526558}@media print{body{background:white}article{margin:0;padding:0}header{display:none}}</style></head><body><header><button onclick="window.print()">Print / Save PDF</button></header>' +
+      '</title><style>@page{size:A4 portrait;margin:13mm}*{box-sizing:border-box}body{font:14px system-ui;color:#20362b;margin:0;background:#f5f5f2}article{max-width:800px;background:white;margin:16px auto;padding:26px;break-before:page}article:first-child{break-before:auto}h1,h2{margin:.5em 0}h3{margin-top:1.5em}table{border-collapse:collapse;width:100%;font-size:12px}td,th{padding:5px;border-bottom:1px solid #ccc;text-align:left}tr{break-inside:avoid}header{position:sticky;top:0;background:#234838;color:white;padding:8px 20px}button{padding:8px 16px}svg{width:100%;max-height:85mm;display:block}small{color:#526558}@media print{body{background:white}article{margin:0;padding:0}header{display:none}}.shop-card{break-inside:avoid;margin:1.2rem 0;border-top:1px solid #777}.shop-card h4{margin:9px 0 4px}.shop-faces{display:flex;flex-wrap:wrap;gap:8px}.shop-faces figure{width:calc(50% - 8px);margin:0}.shop-faces svg{max-height:40mm}.shop-checks{list-style:none;padding:0}.shop-checks li{margin:6px 0}</style></head><body><header><button onclick="window.print()">Print / Save PDF</button></header>' +
       body +
       '</body></html>',
   );
@@ -170,7 +170,7 @@ export function drillGroups(
   }
   return [...groups.values()];
 }
-function diagram(p) {
+export function panelDiagram(p) {
   const scale = Math.min(650 / p.width, 240 / p.height),
     w = p.width * scale,
     h = p.height * scale;
@@ -184,6 +184,20 @@ function diagram(p) {
     '" height="' +
     h +
     '" fill="#f5f2e8" stroke="#263b32"/>' +
+    (p.glueRegions ?? [])
+      .map(
+        (r) =>
+          '<rect class="glue-zone" x="' +
+          r.x * scale +
+          '" y="' +
+          (h - (r.y + r.height) * scale) +
+          '" width="' +
+          r.width * scale +
+          '" height="' +
+          r.height * scale +
+          '" fill="#e6d095" fill-opacity=".6" stroke="#8c681a" stroke-dasharray="4 3"/>',
+      )
+      .join('') +
     (p.cutouts ?? (p.cutout ? [p.cutout] : []))
       .map(
         (c) =>
@@ -227,7 +241,7 @@ function diagram(p) {
           '" y="' +
           (h - y * scale - 2) +
           '" font-size="10">' +
-          (i + 1) +
+          (v.number ?? i + 1) +
           '</text>'
         );
       })
@@ -296,7 +310,7 @@ export function drillingHtml(project, data, opts = {}) {
           ' · ' +
           instances.length +
           '</p>' +
-          diagram(p) +
+          panelDiagram(p) +
           '<p>' +
           l[11] +
           ' · ' +
@@ -338,7 +352,7 @@ export function stoneHtml(project, data, lang = 'en') {
         ' · ' +
         dimensions(p.width, p.height, p.thickness) +
         '</p>' +
-        diagram(p) +
+        panelDiagram(p) +
         '<p>' +
         l[12] +
         ' · Rear left corner, top view</p>' +

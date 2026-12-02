@@ -567,3 +567,18 @@
   min-width: 33px;
   padding-inline: 6px;
 }
+
+.ds-component-size {
+  margin: 0;
+  padding: 8px 12px;
+  background: #e8f1e9;
+  color: #234a3d;
+}
+.ds-shelf-preview svg {
+  display: block;
+  width: 100%;
+  background: #f5f5ed;
+}
+.ds-shelf-preview h4 {
+  margin: 10px 0 4px;
+}

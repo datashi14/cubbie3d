@@ -1,3 +1,4 @@
+import { shelfColor } from './shelf-preview.js';
 import { isStoragePantry } from './pantry.js';
 import { cleanMm } from '../measurement.js';
 import { getUnits, formatLength, lengthWithUnit } from '../units.js';
@@ -235,6 +236,7 @@ export function createView(canvas, data, options = {}) {
       c.fill();
     }
     const polys = [];
+    let dimensionShape;
     anchors = [];
     for (const { m, solids, panels } of modules)
       for (const s of solids) {
@@ -250,12 +252,43 @@ export function createView(canvas, data, options = {}) {
         let color = options.byBoard && panel ? hue(panel.material) : s.color;
         if (options.sag && panel?.sag !== undefined)
           color = panel.sag > panel.width / 200 ? '#cc7964' : '#7ca885';
+        if (
+          !s.decorative &&
+          ((options.part && s.panelId === options.part) ||
+            (options.component && s.componentId === options.component))
+        )
+          dimensionShape = { s, uv };
         for (let i = 0; i < faces.length; i++) {
           const ps = faces[i].map((k) => uv[k]),
             a = ps[0],
             b = ps[1],
             d = ps[2];
           if ((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]) >= 0) continue;
+          const grid = options.sag && i === 3 ? panel?.deflection?.grid : null;
+          if (grid?.length > 1) {
+            const interpolate = (x, z) => project(worldPoint(m, [s.x + x * s.w, s.y + s.h, s.z + z * s.d]));
+            for (let z = 0; z < grid.length - 1; z++)
+              for (let x = 0; x < grid[z].length - 1; x++) {
+                const dx = 1 / (grid[z].length - 1),
+                  dz = 1 / (grid.length - 1);
+                const points = [
+                  interpolate(x * dx, z * dz),
+                  interpolate((x + 1) * dx, z * dz),
+                  interpolate((x + 1) * dx, (z + 1) * dz),
+                  interpolate(x * dx, (z + 1) * dz),
+                ];
+                const sag = (grid[z][x] + grid[z][x + 1] + grid[z + 1][x] + grid[z + 1][x + 1]) / 4;
+                polys.push({
+                  ps: points,
+                  depth: points.reduce((a, p) => a + p[2], 0) / 4,
+                  color: shelfColor(sag, panel.width / 200),
+                  m,
+                  s,
+                  edges: [false, false, false, false],
+                });
+              }
+            continue;
+          }
           const colorOnFace = tint(color, colors[i]);
           const next = verts[faces[i][1]];
           const origin = verts[faces[i][0]],
@@ -332,6 +365,35 @@ export function createView(canvas, data, options = {}) {
           (a[1] + b[1]) / 2 - 8,
         );
       }
+    if (dimensionShape && !options.photo) {
+      const { uv, s } = dimensionShape;
+      const labelAt = (from, to, offset, name, value) => {
+        const a = uv[from],
+          b = uv[to];
+        if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 22) return;
+        const x = Math.min(w - 52, Math.max(52, (a[0] + b[0]) / 2 + offset[0]));
+        const y = Math.min(h - 12, Math.max(14, (a[1] + b[1]) / 2 + offset[1]));
+        line(
+          [
+            [a[0] + offset[0], a[1] + offset[1]],
+            [b[0] + offset[0], b[1] + offset[1]],
+          ],
+          '#087454',
+          1.5,
+        );
+        c.font = '600 11px system-ui';
+        c.textAlign = 'center';
+        const text = name + ' ' + lengthWithUnit(value),
+          size = c.measureText(text).width + 10;
+        c.fillStyle = '#fafbf3';
+        c.fillRect(x - size / 2, y - 11, size, 17);
+        c.fillStyle = '#215748';
+        c.fillText(text, x, y + 1);
+      };
+      labelAt(4, 5, [0, 16], 'Width', s.w);
+      labelAt(5, 6, [22, 0], 'Height', s.h);
+      labelAt(1, 5, [0, -10], 'Depth', s.d);
+    }
     for (const p of measurePoints) {
       const [x, y] = project(p);
       c.beginPath();
@@ -427,7 +489,7 @@ export function createView(canvas, data, options = {}) {
           measurePoints.length === 2 ? lengthWithUnit(distance()) : 'Choose the second corner',
         );
       }
-    } else if (hit) options.onPick?.(hit.m.id, hit.s.panelId);
+    } else if (hit) options.onPick?.(hit.m.id, hit.s.panelId, hit.s.componentId);
   }
   function wheel(e) {
     e.preventDefault();

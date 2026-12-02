@@ -449,3 +449,20 @@ test('tall pantry layouts put pull-out trays in the lower half or throughout the
   assert.equal(fronts(split)[0].y, 145);
   assert.equal(buildModule(item('trayPantry')).m.pantryLayout, 'drawers');
 });
+
+test('knobs, cup pulls and edge pulls put the right marks on the selected front', () => {
+  const cabinet = item('base', { handle: 'knob', pullHeight: 50, pullInset: 44 });
+  const knob = buildModule(cabinet).panels.find((p) => p.key === 'door0');
+  const marks = knob.holes.filter((h) => h.kind === 'Handle fixing');
+  assert.equal(marks.length, 1);
+  assert.equal(marks[0].x, knob.width - 44);
+  assert.equal(marks[0].y, knob.height / 2);
+  const cup = buildModule({ ...cabinet, handle: 'cup', pullInset: 100 });
+  const cupMarks = cup.panels.find((p) => p.key === 'door0').holes.filter((h) => h.kind === 'Handle fixing');
+  assert.equal(cupMarks.length, 2);
+  assert.equal(cupMarks[0].y, cupMarks[1].y);
+  const edge = buildModule({ ...cabinet, handle: 'edgePull', edgePullPosition: 'bottom' });
+  assert.ok(edge.hardware.some((h) => h.sku === 'EDGE-PULL'));
+  assert.ok(edge.panels.find((p) => p.key === 'door0').ops.some((o) => o.note.includes('bottom edge')));
+  assert.ok(!edge.panels.find((p) => p.key === 'door0').holes.some((h) => h.kind === 'Handle fixing'));
+});

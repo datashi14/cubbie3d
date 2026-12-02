@@ -23,6 +23,7 @@ Verification files include [planner.mjs](../tests/planner.mjs) · [units.mjs](..
 - [x] Join aligned worktops, plinths and pelmets into continuous blanks and carry stone cutouts across cabinet boundaries.
 - [x] Start separate projects from L-shaped kitchen, walk-in closet, dining and saved arrangements. Edit each member independently.
 - [x] Construct custom pieces from positioned panels with per-panel material or thickness, with undo, previews and generated cut rows.
+- [x] Inspect selected component dimensions and shelf deflection from the side, and customize handles with placement and fixing marks.
 - [ ] Extend exact hardware and appliance coverage and verify opening sweeps against more real installations.
 
 Verification files include [designer.mjs](../tests/designer.mjs) · [designer-catalog.mjs](../tests/designer-catalog.mjs) · [custom-workflow.mjs](../tests/custom-workflow.mjs) · [catalog-browser-check.mjs](../tools/catalog-browser-check.mjs).
@@ -32,11 +33,12 @@ Verification files include [designer.mjs](../tests/designer.mjs) · [designer-ca
 - [x] Propagate panel dimensions, grain and banding into the cut planner.
 - [x] Produce dimensioned drill cards, grouped parts, groove details, stone orders and scaled router templates.
 - [x] Export SVG/DXF notch contours and dimensioned elevations. Generate branded presentation PNGs.
+- [x] Print one shop packet with ordered saw passes, shared part IDs, face and edge drilling, modeled glue-contact diagrams and an assembly checklist.
 - [ ] Drill test pieces for each supported hardware family and compare with current supplier jigs.
 - [ ] Check stone cutouts against supplier radii and installation drawings.
 - [ ] Cut full-scale test templates and verify the DXF origin, units and fit on production equipment.
 
-Verification files include [designer.mjs](../tests/designer.mjs) · [shop-browser-check.mjs](../tools/shop-browser-check.mjs).
+Verification files include [designer.mjs](../tests/designer.mjs) · [shop-browser-check.mjs](../tools/shop-browser-check.mjs) · [shop-packet.mjs](../tests/shop-packet.mjs).
 
 ## [Library, stock, costs and proposals](https://github.com/datashi14/cubbie3d/issues/5)
 

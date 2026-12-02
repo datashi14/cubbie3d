@@ -1,3 +1,4 @@
+import { shelfPreview } from './shelf-preview.js';
 import { isStoragePantry, pantryLayouts } from './pantry.js';
 import { fitEpsilon } from '../measurement.js';
 import { makeModule, presets, uid, buildProject, defaultRoom, footprint, r1, toCutParts } from './model.js';
@@ -209,6 +210,7 @@ export function mountDesigner(el, ctx) {
   const wanted = ctx.takeFocusModule?.();
   let selected = (p.modules.find((m) => m.id === wanted) || p.modules[0])?.id,
     part = null,
+    component = null,
     page = 'Drawing',
     inspector = 'Cabinet',
     view,
@@ -823,8 +825,51 @@ export function mountDesigner(el, ctx) {
             ? num('blindWidth', 'Blind section width · mm', m.blindWidth, m.thickness)
             : '',
           sel('hand', 'Single-door hinge', ['left', 'right'], m.hand),
-          sel('handle', 'Handle', ['bar', 'push', 'gola', 'none'], m.handle),
+          sel(
+            'handle',
+            'Handle style',
+            [
+              ['bar', 'Bar pull'],
+              ['knob', 'Knob'],
+              ['cup', 'Cup pull'],
+              ['edgePull', 'Edge pull'],
+              ['push', 'Push-to-open'],
+              ['gola', 'Handleless Gola profile'],
+              ['none', 'None'],
+            ],
+            m.handle,
+          ),
+          sel(
+            'pullOrientation',
+            'Bar direction',
+            [
+              ['auto', 'Automatic'],
+              ['horizontal', 'Horizontal'],
+              ['vertical', 'Vertical'],
+            ],
+            m.pullOrientation,
+          ),
+          num('pullHeight', 'Handle height on front (%)', m.pullHeight, 5, 95),
+          num('pullInset', 'Door handle inset · mm', m.pullInset, 8, 250),
+          sel(
+            'edgePullPosition',
+            'Edge pull position',
+            [
+              ['top', 'Top edge'],
+              ['bottom', 'Bottom edge'],
+            ],
+            m.edgePullPosition,
+          ),
           sel('hinge', 'Hinge family', ['Concealed 35 mm', 'Blum CLIP top', 'Emuca cup hinge'], m.hinge),
+          sel(
+            'golaPosition',
+            'Gola rail position',
+            [
+              ['top', 'Top edge'],
+              ['bottom', 'Bottom edge'],
+            ],
+            m.golaPosition,
+          ),
           num('pullSpacing', 'Pull fixing centres · mm', m.pullSpacing, 16, 600),
           num('gap', 'Front gap · mm', m.gap, 1, 20),
           chk('inset', 'Inset fronts', m.inset),
@@ -960,6 +1005,7 @@ export function mountDesigner(el, ctx) {
       getUnits() +
       '</p>' +
       btn('editpart', 'Edit panel', 'edit') +
+      shelfPreview(current) +
       '<h3>Drilling</h3>' +
       dataTable(
         ['Operation', 'X (' + getUnits() + ')', 'Y (' + getUnits() + ')', 'Ø (' + getUnits() + ')'],
@@ -1191,6 +1237,20 @@ export function mountDesigner(el, ctx) {
     selected = model?.m.id;
     if (model?.m.type !== lastInspectorType) openDetails = [];
     lastInspectorType = model?.m.type;
+    const selectedShape = model?.solids.find(
+      (s) => !s.decorative && (part ? s.panelId === part : component && s.componentId === component),
+    );
+    const dimensionReadout = selectedShape
+      ? '<p class="ds-component-size" role="status"><strong>' +
+        esc(selectedShape.name) +
+        '</strong> · Width ' +
+        lengthWithUnit(selectedShape.w) +
+        ' · Height ' +
+        lengthWithUnit(selectedShape.h) +
+        ' · Depth ' +
+        lengthWithUnit(selectedShape.d) +
+        '</p>'
+      : '';
     el.innerHTML =
       '<section class="ds"><div class="ds-heading"><div><p class="ds-kicker">Furniture studio</p><h1>3D designer</h1><p>' +
       esc(p.name || 'Untitled project') +
@@ -1201,6 +1261,7 @@ export function mountDesigner(el, ctx) {
       ' panel parts</p></div><div class="ds-actions">' +
       btn('add', 'Add cabinet', 'plus') +
       (canEditStorage(model?.m) ? btn('storage', 'Edit shelves and drawers') : '') +
+      btn('shopPacket', 'Shop packet', 'print', !data.parts.length && !p.parts.length ? 'disabled' : '') +
       btn('send', 'Send to cut plan', 'plan', 'class="primary" ' + (!data.parts.length ? 'disabled' : '')) +
       '</div></div>' +
       '<div class="ds-tabs">' +
@@ -1218,9 +1279,11 @@ export function mountDesigner(el, ctx) {
           btn('roomPlan', 'Floor plan') +
           btn('fit', 'Fit view', 'expand') +
           btn('front', 'Front') +
+          btn('side', 'Side') +
           btn('top', 'Top') +
           '</div><div class="ds-stage"><canvas tabindex="0" aria-label="3D cabinet drawing. Drag to orbit, scroll to zoom, Shift-drag to pan."></canvas></div>' +
           tools() +
+          dimensionReadout +
           '<div class="ds-caption"><span>Drag to orbit · Scroll to zoom · Shift-drag to pan</span><span class="ds-readout" role="status"></span></div>' +
           '<div class="ds-cabinets"><div class="ds-catalog-heading"><h3>Items in drawing</h3>' +
           '<div class="ds-actions">' +
@@ -1292,6 +1355,7 @@ export function mountDesigner(el, ctx) {
         camera: cam,
         selected,
         part,
+        component,
         onMeasure: note,
         onMove: (id, x, z) =>
           record(() => {
@@ -1300,9 +1364,10 @@ export function mountDesigner(el, ctx) {
             v.z = z;
             selected = id;
           }),
-        onPick: (id, key) => {
+        onPick: (id, key, componentId) => {
           selected = id;
           part = key;
+          component = componentId;
           inspector = key ? 'Parts' : 'Cabinet';
           draw();
         },
@@ -1319,6 +1384,7 @@ export function mountDesigner(el, ctx) {
       if (select)
         select.onchange = () => {
           part = select.value;
+          component = null;
           draw();
         };
     }
@@ -1599,6 +1665,7 @@ export function mountDesigner(el, ctx) {
     if (target.dataset.module) {
       selected = target.dataset.module;
       part = null;
+      component = null;
       inspector = 'Cabinet';
       draw();
       return;
@@ -1642,6 +1709,7 @@ export function mountDesigner(el, ctx) {
     }
     if (['Cabinet', 'Parts'].includes(action)) {
       inspector = action;
+      if (action === 'Parts' && !part) part = data.modules.find((m) => m.m.id === selected)?.panels[0]?.id;
       draw();
       return;
     }
@@ -1688,9 +1756,10 @@ export function mountDesigner(el, ctx) {
         case 'fit':
           return view.reset();
         case 'front':
+        case 'side':
         case 'top':
           Object.assign(view.cam, {
-            yaw: 0,
+            yaw: action === 'side' ? -Math.PI / 2 : 0,
             pitch: action === 'top' ? Math.PI / 2 : 0,
             dx: 0,
             dy: 0,
@@ -1845,6 +1914,8 @@ export function mountDesigner(el, ctx) {
           );
         case 'swap':
           return replaceBoard();
+        case 'shopPacket':
+          return ctx.printShopPacket();
         case 'drill': {
           const d = currentDocs();
           return printSheet(

@@ -2,7 +2,7 @@
 // and slope about each grid direction. Each strip gets a tributary width.
 // Rotational springs along each strip model torsion between adjacent nodes.
 const cache = new Map();
-export function plateSag(span, depth, t, settings = {}) {
+export function shelfDeflection(span, depth, t, settings = {}) {
   const {
     load = 30,
     modulus = 4000,
@@ -15,7 +15,7 @@ export function plateSag(span, depth, t, settings = {}) {
   } = settings;
   const key = JSON.stringify([span, depth, t, load, modulus, density, creep, pins, rear, centre, lamination]);
   if (cache.has(key)) return cache.get(key);
-  if (Math.min(span, depth, t, modulus) <= 0) return 0;
+  if (Math.min(span, depth, t, modulus) <= 0) return { max: 0, grid: [] };
   const nx = 6,
     nz = 4,
     dx = span / nx,
@@ -61,6 +61,7 @@ export function plateSag(span, depth, t, settings = {}) {
       if (i < nx) element(a, id(i + 1, j), dx, wz, 1);
       if (j < nz) element(a, id(i, j + 1), dz, wx, 2);
     }
+  const supports = [...constrained].map((index) => ({ index, coefficients: [...K[index]], load: F[index] }));
   for (const a of constrained) {
     K[a].fill(0);
     for (let k = 0; k < total; k++) K[k][a] = 0;
@@ -82,10 +83,23 @@ export function plateSag(span, depth, t, settings = {}) {
     for (let j = i + 1; j < total; j++) F[i] -= K[j][i] * F[j];
     F[i] /= K[i][i];
   }
-  let max = 0;
-  for (let i = 0; i < total; i += 3) max = Math.max(max, F[i]);
-  const result = Math.round(max * creep * 10) / 10;
+  const grid = Array.from({ length: nz + 1 }, (_, j) =>
+    Array.from({ length: nx + 1 }, (_, i) => Math.max(0, F[id(i, j)] * creep)),
+  );
+  const reactions = supports.map(({ index, coefficients, load }) => {
+    const node = index / 3;
+    return {
+      column: node % (nx + 1),
+      row: Math.floor(node / (nx + 1)),
+      force: load - coefficients.reduce((sum, coefficient, k) => sum + coefficient * F[k], 0),
+    };
+  });
+  const result = { max: Math.round(Math.max(...grid.flat()) * 10) / 10, grid, reactions };
   if (cache.size > 200) cache.clear();
   cache.set(key, result);
   return result;
+}
+
+export function plateSag(...args) {
+  return shelfDeflection(...args).max;
 }

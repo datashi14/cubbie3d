@@ -123,8 +123,10 @@ export async function verifyCatalog(browser, url) {
     assert.ok(camera !== initialFrame);
     await units.selectOption('in');
     assert.equal(await face.inputValue(), faceId);
-    assert.ok(await drawing.evaluate((canvas, expected) => canvas.toDataURL() === expected, camera));
+    assert.match(await page.locator('.ds-component-size').innerText(), /Width .* in/);
+    assert.notEqual(await drawing.evaluate((canvas) => canvas.toDataURL()), camera);
     await units.selectOption('mm');
+    assert.equal(await drawing.evaluate((canvas) => canvas.toDataURL()), camera);
     await action('alignItems');
     await dialog.locator('[name=reference]').selectOption(items[0].id);
     await dialog.locator('[name=alignMode]').selectOption('right');

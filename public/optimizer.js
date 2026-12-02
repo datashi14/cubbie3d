@@ -25,14 +25,18 @@ function alternatives(rect, w, h, k) {
   // Split the remaining rectangle with two sequential, full guillotine cuts.
   const drop = (x, y, width, height) => ({ x, y, width: remainder(width), height: remainder(height) });
   const { x, y } = rect;
+  const vertical = { axis: 'X', at: x + w, from: y, to: y + rect.height };
+  const horizontal = { axis: 'Y', at: y + h, from: x, to: x + rect.width };
   return [
     {
       free: [drop(x + w + k, y, right - k, rect.height), drop(x, y + h + k, w, below - k)],
       cut: (right > 0 ? rect.height : 0) + (below > 0 ? w : 0),
+      passes: [right > 0 ? vertical : null, below > 0 ? { ...horizontal, to: x + w } : null].filter(Boolean),
     },
     {
       free: [drop(x, y + h + k, rect.width, below - k), drop(x + w + k, y, right - k, h)],
       cut: (below > 0 ? rect.width : 0) + (right > 0 ? h : 0),
+      passes: [below > 0 ? horizontal : null, right > 0 ? { ...vertical, to: y + h } : null].filter(Boolean),
     },
   ];
 }
@@ -75,6 +79,7 @@ function baseSheet(material, thickness, s, stock) {
     stockKind: stock?.kind,
     stockName: stock?.name,
     placements: [],
+    passes: [],
     free: [{ x: s.margin, y: s.margin, width: width - 2 * s.margin, height: height - 2 * s.margin }],
     cutLength: 0,
   };
@@ -130,6 +135,7 @@ function pack(parts, s, available, order, splitBy, preferOffcuts = false) {
     });
     target.free.splice(idx, 1, ...split.free.filter((r) => r.width > 0 && r.height > 0));
     target.cutLength += split.cut;
+    target.passes.push(...split.passes.map((pass) => ({ ...pass, partId: part.id, copy: part.copy })));
   }
   for (const sh of sheets) {
     sh.offcuts = sh.free;
