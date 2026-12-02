@@ -124,7 +124,10 @@ class TestPrivateServer(unittest.TestCase):
         self.assertEqual(self.request("/api/projects","POST",{"project":{"name":"   "}},cookie)[0],400)
         self.assertEqual(self.request("/api/projects","POST",{"project":{"name":"X","parts":42}},cookie)[0],400)
         self.assertEqual(self.request("/api/projects","POST",{},cookie,{"Content-Length":str(9*1024**2)})[0],413)
-        proposal={"name":"Storage","proposal":{"client":"Ada","options":[{"name":"Plywood","total":42}]}}
+        proposal={"name":"Storage","proposal":{"currency":"USD","client":"Ada","options":[{"name":"Plywood","total":42}]}}
+        for currency in ("EUR", None):
+            previous={**proposal, "proposal":{**proposal["proposal"], "currency":currency}}
+            self.assertEqual(self.request("/api/shares","POST",{"kind":"proposal","project":previous},cookie)[0],400)
         status,snap,_=self.request("/api/shares","POST",{"kind":"proposal","project":proposal},cookie)
         self.assertEqual(status,201)
         self.assertEqual(self.request("/api/shares/"+snap["token"])[1]["project"],proposal)

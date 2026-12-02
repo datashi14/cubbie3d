@@ -8,7 +8,7 @@ Open **Field guide → Interface language** to choose English, German, Spanish, 
 - **Document headings** in the designer’s shop documents selects the language of the supported print headings.
 - **Proposal language** selects the language of the customer-facing offer.
 
-Part names, materials, project titles, notes, entered values, and stock records retain their original spelling. Built-in AI quick commands and command names use English. Provider responses, detailed build warnings, some dialog explanations, errors, preset names and workshop operation descriptions may use English. Currency and number formatting in individual screens can also follow browser or document settings.
+Part names, materials, project titles, notes, entered values, and stock records retain their original spelling. Built-in AI quick commands and command names use English. Provider responses, detailed build warnings, some dialog explanations, errors, preset names and workshop operation descriptions may use English. New quotes use US dollars (USD) in every language. The document language determines digit grouping, decimal separators, and the placement of the currency symbol.
 
 ## Maintaining translations
 

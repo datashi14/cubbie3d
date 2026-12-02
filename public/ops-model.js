@@ -1,6 +1,7 @@
+import { quoteCurrency, requireUsd } from './ops-currency.js';
 export const standardOffcuts = { width: 150, length: 400, stripWidth: 100, stripLength: 1500 };
 export const baseTerms = {
-  currency: 'EUR',
+  currency: quoteCurrency,
   language: 'en',
   name: '',
   address: '',
@@ -222,6 +223,7 @@ export function costJob({
   terms = {},
   settings = {},
 }) {
+  requireUsd(terms.currency);
   const rows = [];
   const add = (category, name, quantity, unit, rate, key = name) => {
     if (!(quantity > 0)) return;
@@ -295,6 +297,7 @@ export function costJob({
   }
   for (const row of rows) row.total = row.rate == null ? null : money(row.rate * row.quantity);
   return {
+    currency: quoteCurrency,
     rows,
     subtotal: money(rows.reduce((s, r) => s + (r.total ?? 0), 0)),
     missing: rows.filter((r) => r.total == null),
@@ -317,6 +320,9 @@ export function defaultOption(terms, name = 'Standard') {
 }
 
 export function makeProposal(name, cost, options, settings = {}, terms = {}) {
+  requireUsd(cost.currency);
+  requireUsd(terms.currency);
+  requireUsd(settings.currency);
   terms = { ...baseTerms, ...terms };
   const issuer = Object.fromEntries(
     ['name', 'address', 'email', 'phone', 'logo'].map((key) => [key, clean(terms[key])]),
@@ -324,7 +330,7 @@ export function makeProposal(name, cost, options, settings = {}, terms = {}) {
   return {
     name: clean(name) || 'Project',
     issuer,
-    currency: terms.currency,
+    currency: quoteCurrency,
     language: terms.language,
     client: clean(settings.client),
     issueDate: settings.issueDate || new Date().toISOString().slice(0, 10),
@@ -379,6 +385,7 @@ export function makeProposal(name, cost, options, settings = {}, terms = {}) {
 
 // A purchasing estimate uses the optimizer's actual sheet dimensions and full rolls.
 export function purchaseCost(base, plan, stock) {
+  requireUsd(base.currency);
   const rows = base.rows.filter((r) => !['Board', 'Band'].includes(r.category)).map((r) => ({ ...r }));
   for (const sheet of plan.sheets) {
     const name = sheet.material,
@@ -439,6 +446,7 @@ export function purchaseCost(base, plan, stock) {
   }
   for (const r of rows) r.total = r.rate == null ? null : money(r.quantity * r.rate);
   return {
+    currency: quoteCurrency,
     rows,
     subtotal: money(rows.reduce((n, r) => n + (r.total ?? 0), 0)),
     missing: rows.filter((r) => r.total == null),

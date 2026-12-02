@@ -1,4 +1,11 @@
 import {
+  quoteCurrency,
+  unknownCurrency,
+  legacyCurrencies,
+  convertPricingToUsd,
+  workspacePriceCurrency,
+} from './ops-currency.js';
+import {
   baseTerms,
   standardOffcuts,
   uid,
@@ -78,9 +85,17 @@ function init(ctx) {
   ctx.state.catalog ??= [];
   ctx.state.snapshots ??= {};
   ctx.state.offcutRule ??= { ...standardOffcuts };
-  ctx.state.terms = { ...baseTerms, ...ctx.state.terms };
-  ctx.project.offer ??= {};
+  const sourceCurrency = workspacePriceCurrency(ctx.state);
+  ctx.state.terms = { ...baseTerms, ...ctx.state.terms, currency: sourceCurrency };
+  ctx.project.offer ??= { currency: quoteCurrency };
   ctx.project.offer.options ??= [defaultOption(ctx.state.terms)];
+  if (!legacyCurrencies(ctx.state).length) {
+    try {
+      convertPricingToUsd(ctx.state, {}, ctx.save);
+    } catch (error) {
+      ctx.notify(error.message);
+    }
+  }
 }
 const tabs = (list, current) =>
   '<nav class="op-tabs" aria-label="View">' +
@@ -342,13 +357,7 @@ function configureTerms(ctx, render) {
       field('email', 'Email', t.email, 'email') +
       field('address', 'Address', t.address) +
       field('phone', 'Phone', t.phone) +
-      field(
-        'currency',
-        'Currency (ISO code)',
-        t.currency,
-        'text',
-        'pattern="[A-Za-z]{3}" maxlength="3" required',
-      ) +
+      field('quoteCurrency', 'Quote currency', 'US dollar (USD)', 'text', 'readonly') +
       select('language', 'Proposal language', mapping(languages, t.language)) +
       numeric('waste', 'Board waste allowance (%)', t.waste) +
       numeric('markup', 'Default markup (%)', t.markup) +
@@ -369,9 +378,9 @@ function configureTerms(ctx, render) {
     'Save settings',
     async (d, form) => {
       const next = { ...t };
-      for (const k of ['name', 'email', 'address', 'phone', 'currency', 'language', 'lead', 'terms'])
+      for (const k of ['name', 'email', 'address', 'phone', 'language', 'lead', 'terms'])
         next[k] = d[k].trim();
-      next.currency = next.currency.toUpperCase();
+      next.currency = quoteCurrency;
       for (const k of ['waste', 'markup', 'labor', 'tax', 'advance', 'validDays']) next[k] = +d[k];
       if (d.clearLogo) next.logo = '';
       const file = form.elements.logoFile.files[0];
@@ -425,7 +434,7 @@ function editOption(ctx, render, current) {
       numeric('discount', 'Discount', o.discount) +
       area(
         'extras',
-        'Extra items · one description | amount per line',
+        'Extra items · one description | USD amount per line',
         o.extras.map((x) => x.name + ' | ' + x.amount).join('\n'),
         'placeholder="Delivery | 80"',
       ) +
@@ -717,9 +726,12 @@ function doProjects(ctx, u) {
     '</div>'
   );
 }
-function baseCopy(project) {
+function baseCopy(project, sourceCurrency) {
   const copy = structuredClone(project);
-  if (copy.offer) delete copy.offer.share;
+  if (copy.offer) {
+    delete copy.offer.share;
+    copy.offer.currency ??= sourceCurrency || unknownCurrency;
+  }
   delete copy.serverVersion;
   delete copy.serverId;
   delete copy.remote;
@@ -775,7 +787,13 @@ function manage(ctx, p, render) {
       download(
         (p.name || 'Project') + '.json',
         new Blob(
-          [JSON.stringify({ format: 'cubbie3d-project', version: 1, project: baseCopy(p) }, null, 2)],
+          [
+            JSON.stringify(
+              { format: 'cubbie3d-project', version: 1, project: baseCopy(p, ctx.state.terms.currency) },
+              null,
+              2,
+            ),
+          ],
           { type: 'application/json' },
         ),
       );
@@ -785,7 +803,7 @@ function manage(ctx, p, render) {
       const orig = what === 'duplicate' ? p : snapshots.find((s) => s.id === b.dataset.id)?.project;
       if (!orig) return;
       const copy = {
-        ...baseCopy(orig),
+        ...baseCopy(orig, ctx.state.terms.currency),
         id: uid(),
         name: orig.name + (what === 'duplicate' ? ' copy' : ' restored'),
       };
@@ -798,7 +816,7 @@ function manage(ctx, p, render) {
     }
     if (what === 'snapshot') {
       ctx.state.snapshots[p.id] = [
-        { id: uid(), at: new Date().toISOString(), project: baseCopy(p) },
+        { id: uid(), at: new Date().toISOString(), project: baseCopy(p, ctx.state.terms.currency) },
         ...snapshots,
       ].slice(0, 10);
       save(ctx, 'Revision saved.');
@@ -828,6 +846,19 @@ export function mountOperations(el, ctx, view) {
   const root = el.firstElementChild;
   const u = { tab: view === 'costs' ? 'bill' : 'all', q: '', decor: '', module: '' };
   const render = () => {
+    const legacy = legacyCurrencies(ctx.state);
+    if (view !== 'projects' && legacy.length) {
+      root.innerHTML =
+        top(view === 'stock' ? 'Material stock' : 'Costing & offers', ctx.project.name, '', true) +
+        box(
+          'Convert saved prices to US dollars',
+          '<p>Your saved prices use ' +
+            legacy.map((c) => (c === unknownCurrency ? 'an unrecorded currency' : esc(c))).join(', ') +
+            '. Enter the number of US dollars per unit of each original currency. This converts stock prices, supplier prices, fixed discounts and extra charges in your projects and saved revisions.</p>',
+          button('convert-usd', 'Convert prices'),
+        );
+      return;
+    }
     root.innerHTML =
       view === 'projects' ? doProjects(ctx, u) : view === 'stock' ? stockHtml(ctx, u) : costsHtml(ctx, u);
   };
@@ -873,6 +904,31 @@ export function mountOperations(el, ctx, view) {
       proj = s.projects.find((r) => r.id === id);
     try {
       switch (what) {
+        case 'convert-usd': {
+          const units = legacyCurrencies(s);
+          dialog(
+            'Convert prices to USD',
+            units
+              .map((unit, i) =>
+                numeric(
+                  'rate' + i,
+                  unit === unknownCurrency
+                    ? 'USD per unit of the imported price currency'
+                    : 'USD per 1 ' + unit,
+                  '',
+                  'min="0" step="any" required',
+                ),
+              )
+              .join(''),
+            'Convert prices',
+            (d) => {
+              const rates = Object.fromEntries(units.map((unit, i) => [unit, d['rate' + i]]));
+              convertPricingToUsd(s, rates, ctx.save);
+              render();
+            },
+          );
+          break;
+        }
         case 'new-stock':
           priceStock(ctx, render, { kind: kinds[u.tab] ? u.tab : 'sheet' });
           break;
@@ -927,7 +983,7 @@ export function mountOperations(el, ctx, view) {
           dialog(
             'Paste supplier prices',
             '<p class="op-help op-wide">Paste CSV or spreadsheet cells. Use the required headers sku, name, pack_qty and pack_price. Optional headers include supplier, discount, on_hand and minimum. Matching article codes update existing prices.</p>' +
-              area('list', 'Price list', '', 'required placeholder="sku,name,pack_qty,pack_price"'),
+              area('list', 'Price list (USD)', '', 'required placeholder="sku,name,pack_qty,pack_price"'),
             'Import prices',
             (d) => {
               const imports = parseCatalog(d.list),

@@ -389,6 +389,8 @@ class Handler(BaseHTTPRequestHandler):
                 project = {key: source[key] for key in fields if key in source}
                 if kind == "proposal":
                     check(isinstance(project.get("proposal"), dict), 400, "A customer proposal is required.")
+                    check(project["proposal"].get("currency") == "USD", 400,
+                          "Convert this proposal to US dollars (USD) before sharing it.")
                 token = secrets.token_urlsafe(32)
                 db.execute("INSERT INTO shares VALUES(?,?,?,?,?,?)", (token, owner, kind, project["name"], now, finite_json(project)))
                 return share_info({"token": token, "kind": kind, "name": project["name"], "created": now}), 201

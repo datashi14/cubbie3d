@@ -138,7 +138,8 @@ function logo(value) {
 export function documentHtml(proposal) {
   const t = translations[proposal.language] || translations.en,
     issuer = proposal.issuer || {};
-  const price = (n) => cash(n, proposal.currency, proposal.language);
+  // Announced offers from the first release used euros when the stored currency was omitted.
+  const price = (n) => cash(n, proposal.currency || 'EUR', proposal.language);
   return (
     '<article class="op-proposal" translate="no"><div class="op-doc-head"><div><h2>' +
     esc(t[0]) +

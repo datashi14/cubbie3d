@@ -26,9 +26,15 @@ sku,name,pack_qty,pack_price,supplier,discount,on_hand,minimum
 PL-CLIP,Plinth clip,100,24.00,Sample supplier,10,50,10
 ```
 
+## US dollar pricing
+
+Enter stock prices, supplier pack prices, fixed discounts and additional charges in US dollars (USD). Estimates and new customer proposals use USD in every proposal language. The chosen language controls the placement of the dollar symbol and decimal separators.
+
+Opening **Material stock** or **Costs & proposals** converts an empty legacy workspace to USD automatically. When it contains prices in another currency, select **Convert prices** and enter the number of US dollars per unit of the original currency using your chosen rate. This updates purchase prices, fixed discounts and extra charges in the workspace's projects and saved revisions. Percentages, quantities and measurements retain their values. An older standalone project with fixed amounts and no recorded currency asks for the same explicit rate. Published snapshots retain the totals and currency used when issued. Revoke an older link and publish the converted proposal to send a new dollar quote.
+
 ## Customer offers
 
-Set the workshop name, logo, address, currency, default markup, fitting, tax, deposit, validity, and terms under **Workshop settings**. New options inherit the current pricing defaults. Set the customer and issue date in **Customer offer**. Add up to four options with their own markup, labor, tax, discount, and additional charges.
+Set the workshop name, logo, address, default markup, fitting, tax, deposit, validity, and terms under **Workshop settings**. New options inherit the current pricing defaults. Set the customer and issue date in **Customer offer**. Add up to four options with their own markup, labor, tax, discount, and additional charges.
 
 Choose cut area and edge length, or whole sheets and reels. Whole-sheet pricing uses the optimizer’s sheet sizes and requires a price for the corresponding sheet size. A whole-reel estimate rounds the required edge length up to whole reels. The stock allocation view handles individual edge fit and trim. Choose a summary, trade breakdown, itemized lines, or grouping by cabinet. A whole-sheet estimate grouped by cabinet nests each cabinet separately.
 

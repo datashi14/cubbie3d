@@ -19,7 +19,7 @@ Open **http://127.0.0.1:8787**. The first project is an editable bookcase. Under
 1. Open **Cabinet designer**, add a preset and enter its dimensions in millimetres. Choose boards, fronts, hardware and room features.
 2. Inspect clearances and review the parts bill. **Send to cut plan** updates the cabinet-derived rows alongside any manually entered pieces.
 3. In **Cut planner**, set stock dimensions, kerf, trim and offcut priority. Select a leftover to reserve it. **Print plan** opens printable maps and the part schedule.
-4. Open the designer's shop documents for drilling, stone, templates and elevations. Use **Material stock** and **Costs & proposals** to price boards, edging and hardware, then print or share a customer offer.
+4. Open the designer's shop documents for drilling, stone, templates and elevations. Use **Material stock** and **Costs & proposals** to price boards, edging and hardware in US dollars (USD), then print or share a customer offer.
 
 ## Connect an AI assistant
 

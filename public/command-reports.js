@@ -2,6 +2,7 @@
 import { buildProject } from './designer/model.js';
 import { drillingHtml, stoneHtml, routerFile, elevationSvg } from './designer/documents.js';
 import { costJob, allocateBands } from './ops-model.js';
+import { workspacePriceCurrency } from './ops-currency.js';
 import { optimize } from './optimizer.js';
 
 const groupHardware = (items) => {
@@ -73,7 +74,7 @@ export function projectReport(p, args, workspace = {}) {
         ...bom,
         stock,
         catalog: workspace.catalog || [],
-        terms: workspace.terms || {},
+        terms: { ...workspace.terms, currency: workspacePriceCurrency(workspace) },
         settings: p.settings,
       }),
     );

@@ -1,3 +1,4 @@
+import { quoteCurrency } from './ops-currency.js';
 export const esc = (v) =>
   String(v ?? '').replace(
     /[&<>"']/g,
@@ -40,7 +41,7 @@ export const area = (name, title, value = '', attrs = '') =>
   esc(value) +
   '</textarea></label>';
 export const fmt = (n, d = 1) => Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: d });
-export const cash = (n, c = 'EUR', language = 'en') => {
+export const cash = (n, c = quoteCurrency, language = 'en') => {
   try {
     return new Intl.NumberFormat(language, { style: 'currency', currency: c }).format(n);
   } catch {

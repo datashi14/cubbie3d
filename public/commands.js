@@ -11,6 +11,7 @@ import { defaultSettings, optimize } from './optimizer.js';
 import { uid } from './ui.js';
 import { projectReport } from './command-reports.js';
 import { drawerKits } from './designer/drawer-kits.js';
+import { fixedAmounts, quoteCurrency, requireUsd, unknownCurrency } from './ops-currency.js';
 const string = (limit = 128) => ({ type: 'string', minLength: 1, maxLength: limit });
 const number = (min, max, integer = false) => ({
   type: integer ? 'integer' : 'number',
@@ -263,7 +264,7 @@ export const commands = {
     ['kind'],
   ),
   rename_project: def('Rename the current project.', { name: string() }, ['name']),
-  set_proposal: def('Set the customer name and first pricing option on the project.', {
+  set_proposal: def('Edit a customer proposal option. Fixed discounts are in US dollars (USD).', {
     client: string(),
     name: string(),
     markup: number(0, 1000),
@@ -535,6 +536,10 @@ export function executeCommands(project, actions, workspace = {}) {
         break;
       case 'set_proposal': {
         p.offer ??= {};
+        if (fixedAmounts(p.offer).some(([row, key]) => Number(row[key]) > 0)) {
+          requireUsd(p.offer.currency || workspace.terms?.currency || unknownCurrency);
+        }
+        p.offer.currency = quoteCurrency;
         p.offer.options ??= [];
         const { client, option = 1, ...fields } = a;
         if (client) p.offer.client = client;

@@ -41,10 +41,10 @@ Verification files include [designer.mjs](../tests/designer.mjs) · [shop-browse
 - [x] Track sheet and offcut inventory, reel lengths and band shortages. Set recovery thresholds.
 - [x] Manage supplier articles, pack prices, discounts and low-stock thresholds. Paste CSV or spreadsheet data.
 - [x] Cost a project or cabinet by cut area or purchase units. Show missing prices.
-- [x] Produce and revoke branded proposals with up to four pricing options, terms, tax and deposits.
+- [x] Produce and revoke branded US-dollar proposals with up to four pricing options, terms, tax and deposits. Convert previously entered foreign-currency prices using an explicit rate.
 - [ ] Reconcile an actual job estimate against its purchase receipts and material consumption.
 
-Verification files include [ops-model.mjs](../tests/ops-model.mjs).
+Verification files include [ops-model.mjs](../tests/ops-model.mjs) · [ops-currency.mjs](../tests/ops-currency.mjs).
 
 ## [AI-assisted design](https://github.com/datashi14/cubbie3d/issues/6)
 

@@ -18,6 +18,60 @@ try {
 }
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dir = await mkdtemp(join(tmpdir(), 'cubbie3d-ui-'));
+const usd = (value, locale = 'en') =>
+  new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency: 'USD',
+  }).format(value);
+
+async function verifyProposalCurrency(article, locale) {
+  const delivery = article.getByRole('row').filter({ hasText: 'QA delivery' });
+  assert.equal(await delivery.locator('td').last().textContent(), usd(45.5, locale));
+  assert.doesNotMatch(await article.innerText(), /€|\bEUR\b/);
+}
+
+async function verifyCurrencyMigration(browser, url, workspace, oldPrice) {
+  const legacy = structuredClone(workspace);
+  legacy.terms.currency = 'EUR';
+  legacy.stock = [
+    {
+      id: 'legacy-board',
+      kind: 'sheet',
+      name: 'Legacy board',
+      material: 'Legacy board',
+      width: 1220,
+      height: 2440,
+      thickness: 18,
+      qty: 1,
+      price: oldPrice,
+    },
+  ];
+  legacy.catalog = [];
+  legacy.snapshots = {};
+  for (const project of legacy.projects) delete project.offer;
+
+  const page = await browser.newPage();
+  await page.goto(url + '/#stock');
+  await page.locator('.ops').waitFor();
+  await page.evaluate((data) => localStorage.setItem('cubbie3d.workspace.v1', JSON.stringify(data)), legacy);
+  await page.reload();
+  const conversion = page.locator('[data-action=convert-usd]');
+  if (oldPrice) {
+    await conversion.click();
+    const form = page.locator('dialog[open] form');
+    await form.locator('[name=rate0]').fill('1.2');
+    await form.locator('[type=submit]').click();
+  }
+  const board = page.getByRole('row').filter({ hasText: 'Legacy board' });
+  await board.waitFor();
+  assert.equal(await conversion.count(), 0);
+  assert.ok((await board.innerText()).includes(usd(oldPrice * 1.2)));
+  await page.reload();
+  await board.waitFor();
+  assert.ok((await board.innerText()).includes(usd(oldPrice * 1.2)));
+  await page.close();
+}
+
 let browser, server, exit;
 try {
   server = spawn(
@@ -91,28 +145,43 @@ try {
   console.log('PASS add and inspect a cabinet');
   await navigate('stock');
   await action('new-stock');
-  await panel.locator('[name=name]').fill('QA board');
+  await panel.locator('[name=name]').fill('Birch plywood');
   await panel.locator('[name=price]').fill('42.00');
   await formSubmit();
-  await page.getByText('QA board', { exact: true }).first().waitFor();
+  const inventoryRow = page.getByRole('row').filter({ hasText: 'Birch plywood' }).first();
+  await inventoryRow.waitFor();
+  assert.ok((await inventoryRow.innerText()).includes(usd(42)));
   await action('recover');
   console.log('PASS stock and offcut recovery');
   await navigate('costs');
+  const subtotal = page.locator('.op-stat').filter({ hasText: 'Priced subtotal' });
+  assert.match(await subtotal.innerText(), /\$[1-9][\d,]*\.\d{2}/);
+  assert.doesNotMatch(await page.locator('#content').innerText(), /€|\bEUR\b/);
   await page.locator('[data-tab=catalog]').click();
   await action('import-prices');
   await panel.locator('textarea').fill('sku,name,pack_qty,pack_price\nACCEPT,QA hinge,5,12.50');
   await formSubmit();
   await page.getByText('QA hinge', { exact: true }).waitFor();
+  assert.ok((await page.getByRole('row').filter({ hasText: 'QA hinge' }).innerText()).includes(usd(12.5)));
+  await action('terms');
+  await panel.locator('[name=language]').selectOption('de');
+  await formSubmit();
   await page.locator('[data-tab=proposal]').click();
   await action('client');
   await panel.locator('[name=client]').fill('QA customer');
   await formSubmit();
   await action('new-option');
   await panel.locator('[name=name]').fill('Oak alternative');
+  await panel.locator('[name=extras]').fill('QA delivery | 45.50');
   await formSubmit();
   await page.getByRole('heading', { name: 'Oak alternative', exact: true }).waitFor();
   await page.locator('img.op-design-photo').waitFor();
-  console.log('PASS supplier import, proposal variants and project render');
+  await verifyProposalCurrency(page.locator('.op-proposal'), 'de');
+  console.log('PASS USD stock, supplier prices, job estimate and German-language proposal');
+  const workspace = await page.evaluate(() => JSON.parse(localStorage.getItem('cubbie3d.workspace.v1')));
+  await verifyCurrencyMigration(browser, url, workspace, 20);
+  await verifyCurrencyMigration(browser, url, workspace, 0);
+  console.log('PASS legacy EUR conversion, persistence and empty-price migration');
   await navigate('projects');
   await action('project-menu');
   await panel.locator('[data-action=snapshot]').click();
@@ -166,9 +235,17 @@ try {
   await sharedLink.waitFor();
   const sharedUrl = new URL(await sharedLink.getAttribute('href'), url).href;
   const viewer = await browser.newPage();
+  await viewer.addInitScript(() => {
+    window.print = () => {};
+  });
   await viewer.goto(sharedUrl);
   await viewer.getByRole('heading', { name: 'Oak alternative' }).waitFor();
   await viewer.locator('canvas').waitFor();
+  await verifyProposalCurrency(viewer.locator('.op-proposal'), 'de');
+  await viewer.locator('[data-action=print]').click();
+  const printable = viewer.frameLocator('iframe[title="Proposal print preview"]').locator('.op-proposal');
+  await printable.waitFor({ state: 'attached' });
+  await verifyProposalCurrency(printable, 'de');
   await viewer.close();
   await action('revoke');
   await sharedLink.waitFor({ state: 'detached' });

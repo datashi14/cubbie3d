@@ -79,12 +79,20 @@ test('read-only reports use the current draft and browser stock records', () => 
       cmd('generate_report', { kind: 'elevation' }),
       cmd('generate_report', { kind: 'drilling_cards' }),
     ],
-    { stock: [{ kind: 'sheet', name: 'Birch plywood', width: 1000, height: 1000, price: 100 }] },
+    {
+      terms: { currency: 'USD' },
+      stock: [{ kind: 'sheet', name: 'Birch plywood', width: 1000, height: 1000, price: 100 }],
+    },
   );
   assert.equal(r.changed, false);
   assert.deepEqual(r.project, p);
   assert.equal(r.reports.length, 3);
   assert.equal(JSON.parse(r.reports[0].content).subtotal, 3);
+  assert.equal(JSON.parse(r.reports[0].content).currency, 'USD');
+  assert.throws(
+    () => executeCommands(p, [cmd('generate_report', { kind: 'estimate' })], { stock: [{ price: 100 }] }),
+    /convert/i,
+  );
   assert.match(r.reports[1].content, /<svg/);
   assert.match(r.reports[2].content, /<!doctype html>/);
   const mixed = executeCommands(p, [
@@ -121,4 +129,17 @@ test('cutout and niche report follow actual geometry and proposal variants are d
   assert.equal(run.modules[0].fillRight, 30);
   assert.equal(run.modules[0].cutout.width, 400);
   assert.equal(run.offer.options[1].discount, 140);
+  assert.equal(run.offer.currency, 'USD');
+});
+
+test('AI pricing edits preserve the units of existing fixed amounts', () => {
+  const project = desk();
+  project.offer = { options: [{ name: 'Original', extras: [{ name: 'Fitting', amount: 150 }] }] };
+  const edit = [cmd('set_proposal', { discountType: 'fixed', discount: 10 })];
+  assert.throws(() => applyCommands(project, edit), /convert/i);
+  assert.throws(() => applyCommands(project, edit, { terms: { currency: 'EUR' } }), /convert/i);
+  assert.equal(project.offer.options[0].extras[0].amount, 150);
+  const updated = applyCommands(project, edit, { terms: { currency: 'USD' } });
+  assert.equal(updated.offer.currency, 'USD');
+  assert.equal(updated.offer.options[0].discount, 10);
 });

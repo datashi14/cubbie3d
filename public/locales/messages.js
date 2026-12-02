@@ -382,7 +382,10 @@ On hand / minimum|Bestand / Mindestbestand|Existencias / mínimo|Stan / minimum|
 Supplier discount|Lieferantenrabatt|Descuento de proveedor|Rabat dostawcy|Desconto do fornecedor|Скидка поставщика
 Hardware & supplier article|Beschlag und Lieferantenartikel|Herraje y artículo de proveedor|Okucie i artykuł dostawcy|Ferragem e artigo de fornecedor|Фурнитура и артикул поставщика
 Shared snapshot|Geteilter Projektstand|Copia compartida|Udostępniona kopia|Cópia partilhada|Опубликованная копия
-Currency (ISO code)|Währung (ISO-Code)|Moneda (código ISO)|Waluta (kod ISO)|Moeda (código ISO)|Валюта (код ISO)
+Quote currency|Angebotswährung|Moneda del presupuesto|Waluta oferty|Moeda do orçamento|Валюта предложения
+Convert saved prices to US dollars|Gespeicherte Preise in US-Dollar umrechnen|Convertir los precios guardados a dólares estadounidenses|Przelicz zapisane ceny na dolary amerykańskie|Converter os preços guardados em dólares americanos|Пересчитать сохранённые цены в доллары США
+Convert prices|Preise umrechnen|Convertir precios|Przelicz ceny|Converter preços|Пересчитать цены
+Convert prices to USD|Preise in USD umrechnen|Convertir precios a USD|Przelicz ceny na USD|Converter preços em USD|Пересчитать цены в USD
 Offer validity (days)|Angebotsgültigkeit (Tage)|Validez del presupuesto (días)|Ważność oferty (dni)|Validade da proposta (dias)|Срок действия (дни)
 Default making & fitting|Fertigung und Montage als Standard|Fabricación y montaje predeterminados|Domyślne wykonanie i montaż|Fabrico e montagem predefinidos|Изготовление и монтаж по умолчанию
 Paint sheen|Glanzgrad|Brillo de pintura|Połysk lakieru|Brilho da pintura|Блеск краски

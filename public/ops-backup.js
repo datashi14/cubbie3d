@@ -1,3 +1,4 @@
+import { quoteCurrency, unknownCurrency, fixedAmounts, workspacePriceCurrency } from './ops-currency.js';
 import { uid, baseTerms, standardOffcuts } from './ops-model.js';
 
 const problem = (message) => {
@@ -109,6 +110,12 @@ function checkedProject(p) {
   if (p.offer != null) {
     if (!record(p.offer) || !list(p.offer.options, 4, 'Proposal options').length)
       problem('Invalid proposal settings.');
+    if (
+      p.offer.currency != null &&
+      p.offer.currency !== unknownCurrency &&
+      !/^[A-Z]{3}$/.test(p.offer.currency)
+    )
+      problem('Invalid proposal currency.');
     for (const o of p.offer.options) {
       if (
         !record(o) ||
@@ -116,7 +123,8 @@ function checkedProject(p) {
         !list(o.extras, 100, 'Extra charges').every(
           (e) => record(e) && words(e.name) && range(e.amount, 0, 1e10),
         ) ||
-        ['markup', 'labor', 'tax', 'discount'].some((k) => !optional(o[k], 0, 100000))
+        ['markup', 'labor', 'tax'].some((k) => !optional(o[k], 0, 100000)) ||
+        !optional(o.discount, 0, o.discountType === 'fixed' ? 1e10 : 100000)
       )
         problem('Invalid proposal option.');
     }
@@ -141,24 +149,30 @@ function checkedProject(p) {
   identity(modules, 'cabinet');
   return { ...c, id: p.id || uid(), parts, modules, settings: p.settings || {} };
 }
-export const copyProject = (project) => checkedProject(project);
+export function copyProject(project, fallbackCurrency = unknownCurrency) {
+  const result = checkedProject(project);
+  if (result.offer && !result.offer.currency) {
+    const hasAmount = fixedAmounts(result.offer).some(([row, key]) => Number(row[key]) > 0);
+    result.offer.currency = hasAmount ? fallbackCurrency : quoteCurrency;
+  }
+  return result;
+}
 export function decodeProject(text) {
   const doc = parseFile(text);
-  const p = checkedProject(
-    ['benchwork-project', 'cubbie3d-project'].includes(doc?.format) ? doc.project : doc,
-  );
+  const p = copyProject(['benchwork-project', 'cubbie3d-project'].includes(doc?.format) ? doc.project : doc);
   return { ...p, id: uid(), updatedAt: new Date().toISOString() };
 }
 
 export function backupWorkspace(state) {
+  const currency = workspacePriceCurrency(state);
   return {
     format: 'cubbie3d-workspace',
     version: 1,
     activeId: state.activeId,
-    projects: state.projects.map(copyProject),
+    projects: state.projects.map((p) => copyProject(p, currency)),
     stock: structuredClone(state.stock || []),
     catalog: structuredClone(state.catalog || []),
-    terms: structuredClone(state.terms || baseTerms),
+    terms: structuredClone({ ...baseTerms, ...state.terms, currency }),
     offcutRule: structuredClone(state.offcutRule || standardOffcuts),
     snapshots: structuredClone(state.snapshots || {}),
     cabinetPresets: structuredClone(state.cabinetPresets || []),
@@ -204,8 +218,8 @@ export function decodeWorkspace(text) {
   }
   const terms = { ...baseTerms, ...d.terms };
   if (
-    !record(d.terms) ||
-    !/^[A-Z]{3}$/.test(terms.currency) ||
+    (d.terms != null && !record(d.terms)) ||
+    (terms.currency !== unknownCurrency && !/^[A-Z]{3}$/.test(terms.currency)) ||
     !words(terms.logo, 350000) ||
     !['waste', 'markup', 'labor', 'tax', 'advance', 'validDays'].every((k) =>
       range(terms[k], 0, k === 'advance' || k === 'tax' ? 100 : 1e6),
@@ -230,6 +244,7 @@ export function decodeWorkspace(text) {
     if (!record(entry) || !words(entry.name) || !record(entry.module)) problem('Invalid preset.');
     checkedProject({ name: entry.name, modules: [entry.module] });
   }
+  terms.currency = workspacePriceCurrency({ terms: d.terms, stock, catalog, projects, snapshots });
   return {
     projects,
     stock,
