@@ -1,0 +1,11 @@
+{
+  "name": "cubbie3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "start": "python3 server/app.py",
+    "test": "python3 check.py"
+  }
+}

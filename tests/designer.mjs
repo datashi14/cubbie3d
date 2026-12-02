@@ -1,0 +1,293 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  makeModule,
+  presets,
+  buildModule,
+  buildProject,
+  footprint,
+  worldPoint,
+  toCutParts,
+} from '../public/designer/model.js';
+import { plateSag } from '../public/designer/sag.js';
+import {
+  drillingHtml,
+  stoneHtml,
+  routerFile,
+  elevationSvg,
+  drillGroups,
+} from '../public/designer/documents.js';
+const item = (type, opts) => makeModule(type, { id: 'test', ...opts });
+test('every cabinet preset generates integer dimensions, unique IDs and matching physical panels', () => {
+  for (const type of Object.keys(presets)) {
+    const model = buildModule(item(type, {}));
+    const ids = new Set();
+    for (const p of model.panels) {
+      assert.ok(Number.isInteger(p.width) && p.width > 0);
+      assert.ok(Number.isInteger(p.height) && p.height > 0);
+      assert.ok(!ids.has(p.id));
+      ids.add(p.id);
+      assert.ok(model.solids.some((s) => s.panelId === p.id));
+      assert.equal(p.edges.length, 4);
+    }
+  }
+});
+test('rotations keep the rotated footprint at its declared room offset', () => {
+  for (const angle of [0, 90, 180, 270]) {
+    const m = item('base', { angle, x: 25, z: 120 });
+    const box = footprint(m);
+    const pts = [
+      [0, 0, 0],
+      [0, 0, m.depth],
+      [m.width, 0, 0],
+      [m.width, 0, m.depth],
+    ].map((p) => worldPoint(m, p));
+    assert.equal(Math.min(...pts.map((p) => p[0])), 25);
+    assert.equal(Math.max(...pts.map((p) => p[0])), 25 + box.width);
+    assert.equal(Math.min(...pts.map((p) => p[2])), 120);
+    assert.equal(Math.max(...pts.map((p) => p[2])), 120 + box.depth);
+  }
+});
+test('sheet grain follows vertical panels, keeping visible-edge labels attached', () => {
+  const m = item('bookcase', {
+    height: 1500,
+    partSettings: { l: { edges: [true, false, true, false], band: 'Beech' } },
+  });
+  const d = buildProject({ modules: [m] }),
+    side = d.parts.find((p) => p.key === 'l'),
+    cut = toCutParts(d).find((p) => p.id === side.id);
+  assert.equal(cut.width, 1500);
+  assert.equal(cut.height, side.width);
+  assert.deepEqual(cut.edges, [false, true, false, true]);
+  assert.equal(cut.band, 'Beech');
+  assert.equal(side.height, 1500);
+});
+test('joinery cards distinguish edge pilots from face bores and custom paint transfers to cut rows', () => {
+  const m = item('base', { joint: 'cam', paintRAL: '9010', sheen: 'Satin' }),
+    d = buildProject({ modules: [m] });
+  assert.ok(d.parts.find((p) => p.key === 'floor').holes.some((h) => h.face === 'left edge'));
+  assert.ok(d.parts.find((p) => p.key === 'l').holes.some((h) => h.kind === 'Hinge plate'));
+  const door = d.parts.find((p) => p.key === 'door0');
+  assert.equal(door.holes.filter((h) => h.kind === 'Concealed hinge cup').length, 2);
+  assert.deepEqual(toCutParts(d).find((p) => p.id === door.id).paint, { ral: '9010', sheen: 'Satin' });
+});
+test('stone supplier slabs omit saw parts and preserve worktop openings and SVG escapes', () => {
+  const m = item('island', { worktop: 'stone', appliance: 'Sink', splash: 200, name: '<sink>' });
+  const d = buildProject({ modules: [m] });
+  assert.equal(d.bought.filter((x) => x.material === 'Stone').length, 4);
+  assert.ok(!d.parts.some((p) => p.key === 'wt'));
+  assert.match(stoneHtml({ name: '<proj>' }, d), /&lt;sink&gt;/);
+  assert.match(stoneHtml({ name: '<proj>' }, d), /Cutout X/);
+  assert.match(elevationSvg({ name: 'x' }, d, 0, '<mark>'), /&lt;mark&gt;/);
+});
+test('preserving the shop datum applies machining offsets to actual solids', () => {
+  const m = item('base', {
+    partSettings: {
+      l: { widthOffset: 24, heightOffset: -12, material: 'Maple', edges: [true, true, false, false] },
+    },
+  });
+  const d = buildModule(m),
+    l = d.panels.find((p) => p.key === 'l'),
+    s = d.solids.find((s) => s.panelId === l.id);
+  assert.equal(s.d, l.width);
+  assert.equal(s.h, l.height);
+  assert.equal(l.material, 'Maple');
+  assert.ok(l.ops.some((o) => o.kind === 'Edited face'));
+});
+test('drilling packet groups identical panels without merging opposite sides', () => {
+  const p = { name: 'Test', modules: [item('base', { id: 'a' }), item('base', { id: 'b', x: 600 })] },
+    d = buildProject(p);
+  const g = drillGroups(d.parts);
+  assert.ok(g.length < d.parts.length);
+  assert.equal(g.find((row) => row.p.key === 'l').instances.length, 2);
+  assert.equal(g.find((row) => row.p.key === 'r').instances.length, 2);
+  assert.match(drillingHtml(p, d, { lang: 'pt' }), /Fichas de furação/);
+});
+test('intermediate handleless notches generate distinct enclosed SVG and DXF templates', () => {
+  const m = buildModule(item('drawers', { handle: 'gola' })),
+    p = m.panels.find((x) => x.key === 'l');
+  assert.equal(p.notches.length, 3);
+  let dxf = routerFile(p, 'dxf');
+  assert.ok(dxf.match(/\r\nLINE\r\n/g).length >= 12);
+  assert.match(dxf, /AC1009/);
+  assert.match(routerFile(p), /100mm/);
+});
+test('two-way grillage responds to load, supports, stiffness and long-term multiplier', () => {
+  const opts = { load: 50, pins: true },
+    base = plateSag(1100, 350, 18, opts);
+  assert.ok(base > 0 && Number.isFinite(base));
+  assert.ok(plateSag(1100, 350, 18, { ...opts, centre: true }) < base * 0.25);
+  assert.ok(plateSag(1100, 350, 18, { ...opts, load: 0 }) < base);
+  assert.ok(plateSag(1100, 350, 18, { ...opts, lamination: 5.5 }) < base);
+  assert.ok(Math.abs(plateSag(1100, 350, 18, { ...opts, creep: 2 }) - 2 * base) < 0.2);
+});
+test('manufacturer-specific cut equations generate selected 16 mm bottoms and backs', () => {
+  for (const runner of ['Blum MERIVOBOX K', 'Emuca Vertex H131', 'Emuca Vertex Push H131']) {
+    const m = buildModule(item('drawers', { runner })),
+      b = m.panels.find((p) => p.key === 'db0-0'),
+      back = m.panels.find((p) => p.key === 'de0-0B');
+    const blum = runner.startsWith('Blum');
+    assert.equal(b.width, 564 - (blum ? 51 : 19));
+    assert.equal(back.width, 564 - (blum ? 51 : 42));
+    assert.equal(back.height, blum ? 121 : 101);
+    assert.equal(b.thickness, 16);
+    assert.ok(m.hardware.some((h) => h.name.includes('kit')));
+    assert.ok(!m.panels.some((p) => p.key === 'ds0-0L'));
+  }
+});
+test('detects collision between cabinets and fixed room columns', () => {
+  const a = item('base', { id: 'a' }),
+    b = item('base', { id: 'b', x: 500 });
+  const d = buildProject({
+    modules: [a, b],
+    room: {
+      features: [{ kind: 'Column', wall: 'back', at: 0, sill: 0, width: 200, depth: 200, height: 2000 }],
+    },
+  });
+  assert.ok(d.warnings.some((v) => v.text.includes('overlaps')));
+  assert.ok(d.warnings.some((v) => v.text.includes('column')));
+});
+test('room level and section changes preserve project inputs and produce hardware by column', () => {
+  const m = item('wardrobe', {
+    sections: 2,
+    rail: false,
+    cells: { 1: { shelves: 1, drawers: 0, rail: true } },
+  });
+  const p = { room: { height: 1800 }, modules: [m] },
+    before = JSON.stringify(p),
+    d = buildProject(p);
+  assert.ok(d.warnings.some((w) => w.text.includes('envelope')));
+  assert.ok(d.hardware.some((h) => h.sku === 'RAIL'));
+  assert.equal(JSON.stringify(p), before);
+});
+// 2026-12-02 · fabrication acceptance: lengths, stock limits, seams and datums.
+test('continuous blanks split at supported joints within the chosen stock length', () => {
+  const modules = Array.from({ length: 4 }, (_, i) => item('base', { id: String(i), x: i * 600 }));
+  const d = buildProject({ modules, room: { continuousRuns: true, worktopBlank: 1300, plinthBlank: 1900 } }),
+    tops = d.parts.filter((p) => p.key.startsWith('run-wt')),
+    plinths = d.parts.filter((p) => p.key.startsWith('run-pl'));
+  assert.deepEqual(
+    tops.map((p) => p.width),
+    [1200, 1200],
+  );
+  assert.deepEqual(
+    plinths.map((p) => p.width),
+    [1800, 600],
+  );
+  assert.deepEqual(
+    tops.map((p) => p.moduleIds),
+    [
+      ['0', '1'],
+      ['2', '3'],
+    ],
+  );
+  assert.ok(!d.parts.some((p) => p.key === 'wt'));
+  assert.equal(d.modules.flatMap((m) => m.solids).filter((s) => s.kind === 'top').length, 2);
+  const separate = buildProject({ modules });
+  assert.equal(separate.parts.filter((p) => p.key === 'wt').length, 4);
+});
+test('stone cutout datums span all contributing cabinets and skip the cut list', () => {
+  const modules = [
+    item('sink', { id: 'a', width: 600, worktop: 'stone', cutout: { x: 50, z: 75, width: 400, depth: 360 } }),
+    item('base', {
+      id: 'b',
+      x: 600,
+      worktop: 'stone',
+      appliance: 'Hob',
+      cutout: { x: 101, z: 86, width: 390, depth: 430 },
+    }),
+  ];
+  const p = { name: 'Run', modules, room: { continuousRuns: true, stoneBlank: 2400 } },
+    d = buildProject(p),
+    slab = d.bought.find((x) => x.category === 'Stone');
+  assert.equal(slab.width, 1200);
+  assert.deepEqual(
+    slab.cutouts.map((c) => c.x),
+    [50, 701],
+  );
+  assert.equal(d.bought.filter((b) => b.category === 'Stone').length, 1);
+  assert.match(stoneHtml(p, d), /Cutout X 701/);
+  assert.ok(!toCutParts(d).some((p) => p.material === 'Stone'));
+});
+test('rotated continuous runs preserve cabinet-local coordinates at a quarter turn', () => {
+  const modules = [
+    item('sink', { id: 'a', angle: 90, width: 600, worktop: 'stone', z: 0 }),
+    item('base', { id: 'b', angle: 90, worktop: 'stone', z: 600, appliance: 'Hob' }),
+  ];
+  const d = buildProject({ modules, room: { continuousRuns: true } }),
+    slab = d.bought.find((x) => x.category === 'Stone');
+  assert.equal(slab.width, 1200);
+  assert.deepEqual(
+    slab.cutouts.map((c) => c.x),
+    [90, 690],
+  );
+});
+test('a hood, material change, offset footprint or room column breaks the run', () => {
+  const m = [
+    item('wall', { id: 'a', x: 0, width: 600, pelmet: 60 }),
+    item('hood', { id: 'b', x: 600, pelmet: 60 }),
+    item('wall', { id: 'c', x: 1200, width: 600, pelmet: 60 }),
+  ];
+  const d = buildProject({ modules: m, room: { continuousRuns: true } });
+  assert.equal(d.parts.filter((p) => p.key === 'pel').length, 2);
+  const bases = Array.from({ length: 3 }, (_, i) => item('base', { id: String(i), x: i * 600 }));
+  const blocked = buildProject({
+    modules: bases,
+    room: {
+      continuousRuns: true,
+      features: [{ kind: 'Column', wall: 'back', at: 650, width: 150, sill: 0, height: 2200, depth: 100 }],
+    },
+  });
+  assert.equal(blocked.parts.filter((p) => p.key === 'wt').length, 3);
+  const shifted = buildProject({
+    modules: bases.map((m, i) => ({ ...m, z: i === 1 ? 30 : 0 })),
+    room: { continuousRuns: true },
+  });
+  assert.equal(shifted.parts.filter((p) => p.key === 'wt').length, 3);
+  const decors = buildProject({
+    modules: bases.map((m, i) =>
+      i === 1 ? { ...m, partSettings: { wt: { material: 'Other surface' } } } : m,
+    ),
+    room: { continuousRuns: true },
+  });
+  assert.equal(decors.parts.filter((p) => p.key === 'wt').length, 3);
+});
+test('narrow blank limit keeps a cutout intact or reports the overlength segment', () => {
+  const m = item('sink', {
+    id: 'a',
+    width: 1000,
+    worktop: 'stone',
+    cutout: { x: 200, z: 80, width: 650, depth: 350 },
+  });
+  const d = buildProject({ modules: [m], room: { continuousRuns: true, stoneBlank: 500 } }),
+    slabs = d.bought.filter((b) => b.category === 'Stone');
+  assert.deepEqual(
+    slabs.map((b) => b.width),
+    [200, 650, 150],
+  );
+  assert.equal(slabs[1].cutout.x, 0);
+  assert.equal(slabs[1].cutout.width, 650);
+  assert.ok(d.warnings.some((w) => w.text.includes('longer than 500')));
+  assert.equal(
+    slabs.reduce((n, s) => n + s.width, 0),
+    1000,
+  );
+});
+test('panel paint can override a carcass, clear a front, or inherit the cabinet finish', () => {
+  const m = item('base', {
+    doors: 2,
+    paintRAL: '9010',
+    sheen: 'Satin',
+    partSettings: { l: { paintRAL: '3003', sheen: 'Gloss' }, door0: { paintRAL: '' } },
+  });
+  const d = buildModule(m);
+  assert.deepEqual(d.panels.find((p) => p.key === 'l').paint, { ral: '3003', sheen: 'Gloss' });
+  assert.equal(d.panels.find((p) => p.key === 'door0').paint, undefined);
+  assert.deepEqual(d.panels.find((p) => p.key === 'door1').paint, { ral: '9010', sheen: 'Satin' });
+});
+test('Simplex H88 uses the shared width allowance and back-on-bottom height', () => {
+  const d = buildModule(item('drawers', { runner: 'Emuca Simplex H88' }));
+  const bp = d.panels.find((p) => p.key === 'db0-0'),
+    back = d.panels.find((p) => p.key === 'de0-0B');
+  assert.deepEqual([bp.width, bp.height, back.width, back.height], [550, 470, 550, 63]);
+});

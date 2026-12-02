@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#173d37" />
+    <title>Cubbie3D · Cabinet studio</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/studio.css" />
+    <link rel="stylesheet" href="/account.css" />
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to workspace</a>
+    <div class="layout">
+      <aside class="sidebar" id="sidebar"></aside>
+      <div class="workspace">
+        <header class="topbar">
+          <button class="icon-btn mobile-menu" id="menu" aria-label="Open navigation">☰</button>
+          <div class="crumb"><span>Workspace</span><i>/</i><strong id="crumb"></strong></div>
+          <div class="top-right">
+            <span class="saved" id="saved"></span
+            ><button class="avatar" id="profile" aria-label="Account and sharing">C3</button>
+          </div>
+        </header>
+        <main id="content" tabindex="-1"></main>
+      </div>
+    </div>
+    <div role="status" id="toast"></div>
+    <div id="print-area"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

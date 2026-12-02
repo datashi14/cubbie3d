@@ -1,0 +1,265 @@
+import { icon, esc, formDialog, uid, download } from './ui.js';
+import { defaultSettings } from './optimizer.js';
+export const colors = [
+  '#a9c6a8',
+  '#e9ce93',
+  '#b6d4c3',
+  '#c1cba0',
+  '#d8ad88',
+  '#a8c7cd',
+  '#c7b5cb',
+  '#b4c399',
+];
+const num = (n) => Number(Number(n).toFixed(1)).toLocaleString();
+const btn = (id, i, t, k = '') => `<button type="button" id="${id}" class="${k}">${icon(i)}${t}</button>`;
+const partCode = (rows, id) => 'P' + String(rows.findIndex((r) => r.id === id) + 1).padStart(2, '0');
+export function drawSheet(sh, rows, selected, marks = [], sheetIndex = 0) {
+  if (!sh)
+    return '<div class="empty-map">Add a part that fits the selected sheet to see its cutting layout.</div>';
+  const W = 920,
+    H = Math.min(540, Math.max(210, (sh.height / sh.width) * W)),
+    scale = Math.min(W / sh.width, H / sh.height),
+    w = sh.width * scale,
+    h = sh.height * scale;
+  const x0 = (W - w) / 2 + 38,
+    y0 = 33;
+  const id = 's' + sheetIndex;
+  const offcuts = sh.offcuts
+    .map((r, i) => {
+      const key = offcutKey(sh, r, sheetIndex),
+        kept = marks.includes(key);
+      if (r.width * scale < 2 || r.height * scale < 2) return '';
+      return `<g class="offcut" data-off="${i}" role="button" tabindex="0" aria-label="Keep offcut ${num(r.width)} by ${num(r.height)} millimetres"><title>${kept ? 'Release' : 'Keep'} offcut · ${num(r.width)} × ${num(r.height)} mm</title><rect x="${x0 + r.x * scale}" y="${y0 + r.y * scale}" width="${r.width * scale}" height="${r.height * scale}" fill="url(#${kept ? 'keep' : 'hatch'}${id})"/>${r.width * scale > 90 && r.height * scale > 28 ? `<text x="${x0 + (r.x + r.width / 2) * scale}" y="${y0 + (r.y + r.height / 2) * scale + 4}" text-anchor="middle" fill="#68766b" font-size="13">${kept ? 'Reserved' : 'Offcut'} · ${num(r.width)} × ${num(r.height)}</text>` : ''}</g>`;
+    })
+    .join('');
+  const pieces = sh.placements
+    .map((p, i) => {
+      const x = x0 + p.x * scale,
+        y = y0 + p.y * scale,
+        pw = p.width * scale,
+        ph = p.height * scale,
+        j = rows.findIndex((r) => r.id === p.id),
+        fill = colors[(j + colors.length) % colors.length],
+        sel = p.id === selected;
+      const lines = [
+        [x, y, x + pw, y],
+        [x + pw, y, x + pw, y + ph],
+        [x, y + ph, x + pw, y + ph],
+        [x, y, x, y + ph],
+      ];
+      return `<g data-pick="${esc(p.id)}" class="map-piece" role="button" tabindex="0" aria-label="${esc(p.name)} ${num(p.width)} by ${num(p.height)}"><title>${esc(p.name)} · ${num(p.width)} × ${num(p.height)} mm</title><clipPath id="clip${id}-${i}"><rect x="${x + 2}" y="${y + 2}" width="${Math.max(0, pw - 4)}" height="${Math.max(0, ph - 4)}"/></clipPath><rect x="${x}" y="${y}" width="${pw}" height="${ph}" fill="${fill}" stroke="${sel ? '#174e40' : '#647665'}" stroke-width="${sel ? 3 : 1.4}"/><g clip-path="url(#clip${id}-${i})"><rect x="${x}" y="${y}" width="${pw}" height="${ph}" fill="url(#grain${id})"/>${pw > 33 && ph > 22 ? `<text x="${x + 11}" y="${y + 21}" fill="#253f33" font-weight="700" font-size="14">${partCode(rows, p.id)}</text>` : ''}${pw > 83 && ph > 46 ? `<text x="${x + 11}" y="${y + 41}" fill="#3a4a3e" font-size="14">${esc(p.name)}</text>` : ''}${pw > 82 && ph > 71 ? `<text x="${x + 11}" y="${y + ph - 11}" fill="#465246" font-size="12">${num(p.width)} × ${num(p.height)}</text>` : ''}</g>${lines.map(([x1, y1, x2, y2], k) => (p.edges[k] ? `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#a56526" stroke-width="2.7"/>` : '')).join('')}</g>`;
+    })
+    .join('');
+  return `<svg class="sheet-drawing" viewBox="0 0 985 ${h + 62}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Sheet ${sheetIndex + 1} cutting layout"><defs><pattern id="hatch${id}" patternUnits="userSpaceOnUse" width="9" height="9"><rect width="9" height="9" fill="#e9ece2"/><path d="m-2 2 4-4m-2 11 9-9m-2 11 4-4" stroke="#c6cbbd" stroke-width="1"/></pattern><pattern id="keep${id}" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#d7eace"/><path d="m0 8 8-8m-8 0 8 8" stroke="#95ad94"/></pattern><pattern id="grain${id}" width="210" height="69" patternUnits="userSpaceOnUse" patternTransform="rotate(-1)"><g stroke="#594b36" opacity=".12" fill="none" stroke-width=".7"><path d="M-5 9Q30 4 66 9T130 8T215 10 M-5 15Q26 11 75 17T151 17T215 15 M-5 38Q25 42 58 34T135 30T215 38 M-5 42Q22 45 64 38T145 35T215 42 M-5 59Q48 63 104 56T215 59"/></g></pattern></defs><g stroke="#83918a" stroke-width="1"><path d="M${x0} 17H${x0 + w} M${x0} 12v10 M${x0 + w} 12v10 M${x0 - 15} ${y0}v${h} M${x0 - 20} ${y0}h10 M${x0 - 20} ${y0 + h}h10"/></g><g fill="#4a5e53" text-anchor="middle" font-size="14" font-family="monospace"><rect fill="#f3f5ee" x="${x0 + w / 2 - 48}" y="5" width="96" height="20"/><text x="${x0 + w / 2}" y="21">${num(sh.width)} mm</text><g transform="translate(${x0 - 16} ${y0 + h / 2}) rotate(-90)"><rect x="-46" y="-11" width="92" height="21" fill="#f3f5ee"/><text y="5">${num(sh.height)} mm</text></g></g><rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#e4e6d9" stroke="#546354" stroke-width="2"/>${offcuts}${pieces}</svg>`;
+}
+function offcutKey(s, r, i) {
+  return [i, s.material, s.thickness, s.width, s.height, r.x, r.y, r.width, r.height].join('|');
+}
+export function editPart(ctx, row) {
+  const p = row ?? {
+    name: '',
+    width: 600,
+    height: 300,
+    qty: 1,
+    material: ctx.project.settings.material,
+    edges: [],
+    rotate: true,
+  };
+  formDialog(
+    row ? 'Edit part' : 'Add part',
+    `<label>Part name<input name="name" value="${esc(p.name)}" placeholder="e.g. Adjustable shelf" required maxlength="100" autofocus></label><div class="field-pair"><label>Length (mm)<input name="width" type="number" min="1" max="100000" step=".1" value="${p.width}" required></label><label>Width (mm)<input name="height" type="number" min="1" max="100000" step=".1" value="${p.height}" required></label></div><div class="field-pair"><label>Quantity<input name="qty" type="number" min="1" max="500" value="${p.qty}" required></label><label>Material<input name="material" maxlength="100" value="${esc(p.material)}" required></label></div><label>Board thickness (mm)<input type="number" min="0.1" max="1000" step=".1" name="thickness" value="${esc(p.thickness || '')}" placeholder="Optional"></label><fieldset><legend>Edge banding</legend><div class="band-fields">${['Top', 'Right', 'Bottom', 'Left'].map((n, i) => `<label><input type="checkbox" name="e${i}" ${p.edges?.[i] ? 'checked' : ''}>${n}</label><input name="band${i}" aria-label="${n} band material" maxlength="100" value="${esc(p.edgeBands?.[i] || p.band || '')}" placeholder="Band material">`).join('')}</div></fieldset><label>Shop note<input name="note" maxlength="500" value="${esc(p.note || '')}"></label><label class="checkrow"><input name="rotate" type="checkbox" ${p.rotate ? 'checked' : ''}>Allow 90° rotation</label>`,
+    (f) => {
+      const data = {
+        ...p,
+        id: p.id || uid(),
+        name: f.get('name').trim(),
+        width: +f.get('width'),
+        height: +f.get('height'),
+        qty: +f.get('qty'),
+        material: f.get('material').trim(),
+        rotate: f.has('rotate'),
+        edges: [0, 1, 2, 3].map((i) => f.has('e' + i)),
+      };
+      data.thickness = Number(f.get('thickness')) || 0;
+      data.edgeBands = [0, 1, 2, 3].map((i) => String(f.get('band' + i) || '').trim());
+      data.note = String(f.get('note') || '').trim();
+      if (!data.name || !data.material) return false;
+      if (row) Object.assign(row, data);
+      else ctx.project.parts.push(data);
+      ctx.save();
+      ctx.refresh();
+    },
+    row ? 'Save changes' : 'Add part',
+  );
+}
+export function printPlan(ctx) {
+  const p = ctx.project,
+    plan = ctx.getPlan(),
+    out = document.getElementById('print-area');
+  out.innerHTML = `<section><h1>${esc(p.name)}</h1><h2>Cutting plan</h2><p>${plan.placed} placed · ${plan.sheets.length} sheets · ${num(plan.cutLength / 1000)} m of internal cuts · ${num(plan.edgeLength / 1000)} m edge banding</p><table><thead><tr><th>Part</th><th>Material</th><th>Size (mm)</th><th>Qty</th><th>Banded edges</th><th>Finish and notes</th></tr></thead><tbody>${p.parts
+    .map(
+      (r) =>
+        `<tr><td>${esc(r.name)}</td><td>${esc(r.material)}</td><td>${r.width} × ${r.height}</td><td>${r.qty}</td><td>${
+          (r.edges || [])
+            .map((on, k) =>
+              on
+                ? ['top', 'right', 'bottom', 'left'][k] +
+                  (r.edgeBands?.[k] || r.band ? ' (' + esc(r.edgeBands?.[k] || r.band) + ')' : '')
+                : '',
+            )
+            .filter(Boolean)
+            .join(', ') || '—'
+        }</td><td>${esc([r.paint?.ral ? 'RAL ' + r.paint.ral + ' ' + (r.paint.sheen || '') : '', r.note].filter(Boolean).join(' · '))}</td></tr>`,
+    )
+    .join(
+      '',
+    )}</tbody></table>${plan.unplaced.length || plan.invalid.length ? `<p>Unplaced or invalid: ${[...new Set([...plan.unplaced, ...plan.invalid].map((r) => r.name))].map(esc).join(', ')}</p>` : ''}</section>${plan.sheets
+    .map(
+      (s, i) =>
+        `<section><h2>Sheet ${i + 1} · ${esc(s.material)}</h2>${drawSheet(s, p.parts, null, p.keptOffcuts, i)}<p>Requested offcuts: ${
+          s.offcuts
+            .filter((o) => p.keptOffcuts?.includes(offcutKey(s, o, i)))
+            .map((o) => num(o.width) + ' × ' + num(o.height) + ' mm')
+            .join(', ') || 'None'
+        }</p></section>`,
+    )
+    .join('')}`;
+  document.body.classList.add('print-plan');
+  window.print();
+  document.body.classList.remove('print-plan');
+}
+export function mountPlanner(el, ctx) {
+  const p = ctx.project;
+  let idx = 0,
+    selected = null;
+  const render = () => {
+    const plan = ctx.getPlan(),
+      s = p.settings,
+      rows = p.parts,
+      sh = plan.sheets[idx] ?? plan.sheets[0];
+    idx = Math.max(0, plan.sheets.indexOf(sh));
+    const metric = (i, t, v, u, sub) =>
+      `<div class="metric"><div class="metric-label">${icon(i, 16)}${t}</div><div class="metric-value">${v}<small>${u}</small></div><div class="metric-note">${sub}</div></div>`;
+    el.innerHTML = `<div class="page-title"><div><div class="project-tag">${icon('folder', 15)}${esc(p.name)}</div><h1>Cut planner</h1><p>Arrange parts, compare yields, and prepare your cutting sheets.</p></div><div class="actions">${btn('print', 'print', 'Print plan')}${btn('add', 'plus', 'Add part', 'primary')}</div></div>
+ <div class="metrics">${metric('ring', 'Material yield', num(plan.utilization), '%', 'of total sheet area')}${metric('layers', 'Sheets used', plan.sheets.length, '', plan.placed + ' of ' + plan.count + ' pieces placed')}${metric('ruler', 'Cut length', num(plan.cutLength / 1000), 'm', num(plan.edgeLength / 1000) + ' m of edge banding')}</div>
+ ${plan.invalid.length || plan.unplaced.length ? `<div class="warning" role="alert">${icon('info')}Check these parts: ${esc([...new Set([...plan.invalid, ...plan.unplaced].map((r) => r.name))].join(', '))}. Verify size, quantity, rotation, and available stock.</div>` : ''}
+ <div class="plan-grid"><section class="panel map-panel"><header class="panel-head"><div><span class="panel-icon">${icon('plan', 17)}</span><h2>Cutting layout</h2></div><button class="icon-btn" id="enlarge" title="Enlarge layout" aria-label="Enlarge layout">${icon('expand', 16)}</button></header><div class="canvas-top"><select id="sheet" aria-label="Current sheet">${plan.sheets.map((sheet, i) => `<option value="${i}" ${i === idx ? 'selected' : ''}>Sheet ${String(i + 1).padStart(2, '0')}</option>`).join('') || '<option>No sheets</option>'}</select><span>${esc(sh?.material || s.material)}${sh?.thickness ? ' · ' + num(sh.thickness) + ' mm' : ''}</span></div><div class="canvas" id="drawing">${drawSheet(sh, rows, selected, p.keptOffcuts, idx)}</div><div class="legend"><span><i class="key cut"></i>Part</span><span><i class="key off"></i>Offcut</span><span><i class="key band"></i>Edge banding</span><span class="unit">mm</span></div></section>
+ <section class="panel settings-panel"><header class="panel-head"><div><span class="panel-icon">${icon('tune', 17)}</span><h2>Sheet setup</h2></div></header><form id="setup"><label>Material<input name="material" value="${esc(s.material)}" required maxlength="100"></label><div class="field-pair"><label>Length <small>mm</small><input name="width" type="number" min="1" max="100000" step="any" value="${s.width}" required></label><label>Width <small>mm</small><input name="height" type="number" min="1" max="100000" step="any" value="${s.height}" required></label></div><div class="field-pair"><label>Saw kerf <small>mm</small><input name="kerf" type="number" min="0" max="100" step=".1" value="${s.kerf}" required></label><label>Edge trim <small>mm</small><input name="margin" type="number" min="0" max="1000" step=".1" value="${s.margin}" required></label></div><label>Offcut priority<select name="strategy">${[
+   ['optimal', 'Best yield'],
+   ['square', 'Square offcuts'],
+   ['long', 'Long offcuts'],
+ ]
+   .map(([v, l]) => `<option value="${v}" ${s.strategy === v ? 'selected' : ''}>${l}</option>`)
+   .join(
+     '',
+   )}</select></label><label class="checkrow"><input name="useStock" type="checkbox" ${s.useStock ? 'checked' : ''}>Limit to my stock</label><button class="update">${icon('check', 15)}Apply settings</button></form></section></div>
+ <section class="panel part-panel"><header class="panel-head"><div><span class="panel-icon">${icon('list', 17)}</span><h2>Parts list</h2><span class="count">${rows.length}</span></div><div><button class="quiet" id="turn-parts">↻ Rotation</button><button class="quiet" id="csv">${icon('download', 15)}CSV</button></div></header><div class="scroll"><table><thead><tr><th>Part</th><th>Material</th><th>Length × width</th><th>Qty</th><th>Rotation</th><th>Edges</th><th></th></tr></thead><tbody>${rows.map((r, i) => `<tr data-id="${esc(r.id)}" class="${r.id === selected ? 'selected' : ''}"><td><span class="swatch" style="background:${colors[i % colors.length]}"></span><small class="code">${partCode(rows, r.id)}</small> ${esc(r.name)}</td><td>${esc(r.material)}</td><td>${num(r.width)} × ${num(r.height)}</td><td>${r.qty}</td><td>${r.rotate ? 'Allowed' : 'Locked'}</td><td>${(r.edges || []).filter(Boolean).length}/4</td><td><button class="icon-btn" data-edit aria-label="Edit ${esc(r.name)}">${icon('edit', 15)}</button><button class="icon-btn" data-remove aria-label="Remove ${esc(r.name)}">${icon('trash', 15)}</button></td></tr>`).join('') || '<tr><td colspan="7">Add your first part to start a cutting plan.</td></tr>'}</tbody></table></div></section>`;
+    el.querySelector('#sheet').onchange = (e) => {
+      idx = +e.target.value;
+      render();
+    };
+    el.querySelector('#turn-parts').onclick = () =>
+      formDialog(
+        'Part rotation',
+        '<label>Rotation for all parts<select name="mode"><option value="off">Lock grain orientation</option><option value="on">Allow 90° rotation</option></select></label>',
+        (f) => {
+          for (const r of p.parts) r.rotate = f.get('mode') === 'on';
+          ctx.save();
+          render();
+        },
+        'Apply to all parts',
+      );
+    el.querySelector('#print').onclick = () => printPlan(ctx);
+    el.querySelector('#add').onclick = () => editPart(ctx);
+    el.querySelector('#enlarge').onclick = () => {
+      const d = document.createElement('dialog');
+      d.className = 'big-map';
+      d.innerHTML =
+        '<header><h2>Sheet ' +
+        (idx + 1) +
+        '</h2><button>Close</button></header>' +
+        drawSheet(sh, rows, selected, p.keptOffcuts, idx + 10000);
+      document.body.append(d);
+      d.querySelector('button').onclick = () => d.close();
+      d.onclose = () => d.remove();
+      d.showModal();
+    };
+    el.querySelector('#setup').onsubmit = (e) => {
+      e.preventDefault();
+      const f = new FormData(e.target),
+        old = s.material,
+        mat = f.get('material').trim();
+      if (!mat) return;
+      for (const key of ['width', 'height', 'kerf', 'margin']) s[key] = Number(f.get(key));
+      s.material = mat;
+      s.strategy = f.get('strategy');
+      s.useStock = f.has('useStock');
+      for (const r of rows) if (r.material === old) r.material = mat;
+      ctx.save();
+      render();
+      ctx.notify('Sheet settings applied');
+    };
+    const pick = (e) => {
+      const t = e.target.closest('[data-pick],[data-off]');
+      if (!t) return;
+      if (t.hasAttribute('data-off')) {
+        const k = offcutKey(sh, sh.offcuts[+t.dataset.off], idx);
+        p.keptOffcuts ??= [];
+        p.keptOffcuts = p.keptOffcuts.includes(k)
+          ? p.keptOffcuts.filter((v) => v !== k)
+          : [...p.keptOffcuts, k];
+        ctx.save();
+      } else selected = t.dataset.pick;
+      render();
+    };
+    el.querySelector('#drawing').onclick = pick;
+    el.querySelector('#drawing').onkeydown = (e) => {
+      if ([' ', 'Enter'].includes(e.key)) {
+        e.preventDefault();
+        pick(e);
+      }
+    };
+    el.querySelector('tbody').onclick = (e) => {
+      const tr = e.target.closest('tr[data-id]');
+      if (!tr) return;
+      const r = rows.find((v) => v.id === tr.dataset.id);
+      if (e.target.closest('[data-edit]')) editPart(ctx, r);
+      else if (e.target.closest('[data-remove]'))
+        formDialog(
+          'Remove part',
+          `<p>Remove ${esc(r.name)} and its ${r.qty} planned piece(s)?</p>`,
+          () => {
+            p.parts = rows.filter((v) => v.id !== r.id);
+            ctx.save();
+            render();
+          },
+          'Remove',
+        );
+      else {
+        selected = r.id;
+        const sheetIndex = plan.sheets.findIndex((s) => s.placements.some((v) => v.id === r.id));
+        if (sheetIndex >= 0) idx = sheetIndex;
+        render();
+      }
+    };
+    el.querySelector('#csv').onclick = () => {
+      const quote = (v) =>
+        '"' +
+        String(v ?? '')
+          .replace(/^[=+@-]/, "'$&")
+          .replaceAll('"', '""') +
+        '"';
+      download(
+        'parts.csv',
+        [
+          ['Part', 'Material', 'Length mm', 'Width mm', 'Qty', 'Rotate', 'Top', 'Right', 'Bottom', 'Left'],
+          ...rows.map((r) => [r.name, r.material, r.width, r.height, r.qty, r.rotate, ...r.edges]),
+        ]
+          .map((line) => line.map(quote).join(','))
+          .join('\r\n'),
+        'text/csv',
+      );
+    };
+  };
+  render();
+}

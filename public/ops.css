@@ -1,0 +1,392 @@
+.ops,
+.op-dialog,
+.op-share {
+  --ink: #253136;
+  --paper: #fff;
+  --line: #d9deda;
+  --soft: #f4f6f3;
+  --accent: #2f6356;
+  --muted: #626d69;
+  color: var(--ink);
+  font-family: Inter, system-ui, sans-serif;
+}
+.ops {
+  max-width: 1360px;
+  margin: 0 auto;
+  width: 100%;
+  padding: clamp(18px, 3.5vw, 50px);
+  box-sizing: border-box;
+}
+.ops *,
+.op-dialog *,
+.op-share * {
+  box-sizing: border-box;
+}
+.ops h1,
+.ops h2,
+.ops h3,
+.op-dialog h2,
+.op-share h1,
+.op-share h2,
+.op-share h3 {
+  letter-spacing: -0.025em;
+  line-height: 1.16;
+  margin: 0;
+}
+.ops h1,
+.op-share h1 {
+  font-size: clamp(28px, 3vw, 42px);
+}
+.ops h2,
+.op-share h2 {
+  font-size: 21px;
+}
+.ops h3,
+.op-share h3 {
+  font-size: 17px;
+}
+.op-top,
+.op-heading,
+.op-actions,
+.op-tools,
+.op-tabs,
+.op-card footer,
+.op-statrow,
+.op-metrics,
+.op-dialog header,
+.op-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.op-top,
+.op-heading,
+.op-card footer,
+.op-dialog header,
+.op-dialog footer {
+  justify-content: space-between;
+}
+.op-top {
+  margin-bottom: 24px;
+}
+.op-top p,
+.op-card p,
+.op-help,
+.op-muted,
+.op-share small {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0.45rem 0;
+  font-size: 14px;
+}
+.op-btn,
+.op-dialog button,
+.op-tabs button {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 8px 13px;
+  font:
+    600 14px/1.35 Inter,
+    system-ui,
+    sans-serif;
+  min-height: 36px;
+}
+.op-btn.primary,
+.op-dialog .primary {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.op-btn.quiet {
+  background: transparent;
+}
+.op-btn.danger {
+  color: #a63b2a;
+}
+.op-btn:focus-visible,
+.op-tabs button:focus-visible,
+.ops input:focus-visible,
+.ops select:focus-visible {
+  outline: 3px solid #749f94;
+  outline-offset: 2px;
+}
+.op-tabs {
+  border-bottom: 1px solid var(--line);
+  margin: 0 0 20px;
+  gap: 2px;
+}
+.op-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  border-radius: 0;
+  color: var(--muted);
+  padding: 10px 14px;
+}
+.op-tabs button[aria-current='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+.op-box,
+.op-card,
+.op-stat {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 9px;
+}
+.op-box {
+  padding: clamp(14px, 2vw, 24px);
+  margin: 16px 0;
+}
+.op-heading {
+  margin-bottom: 15px;
+}
+.op-scroll {
+  max-width: 100%;
+  overflow: auto;
+}
+.op-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+.op-card {
+  padding: 20px;
+  min-width: 0;
+}
+.op-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.op-card footer {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 14px;
+  justify-content: flex-start;
+}
+.op-card svg {
+  width: 100%;
+  height: 90px;
+}
+.ops table,
+.op-share table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+}
+.ops td,
+.ops th,
+.op-share td,
+.op-share th {
+  padding: 11px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.ops th,
+.op-share th {
+  color: var(--muted);
+  font-weight: 600;
+}
+.ops td small,
+.op-card small {
+  display: block;
+  color: var(--muted);
+}
+.op-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.op-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.op-empty {
+  color: var(--muted);
+  padding: 16px 0;
+}
+.op-warn,
+.op-error {
+  color: #9c471e;
+}
+.op-error:empty {
+  display: none;
+}
+.op-statrow {
+  align-items: stretch;
+  margin: 18px 0;
+}
+.op-stat {
+  flex: 1;
+  min-width: 140px;
+  padding: 14px 18px;
+}
+.op-stat span {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+.op-stat b {
+  display: block;
+  font-size: 24px;
+  line-height: 1.35;
+}
+.ops input,
+.ops select,
+.op-dialog input,
+.op-dialog select,
+.op-dialog textarea {
+  width: 100%;
+  border: 1px solid #bfc8c1;
+  border-radius: 5px;
+  background: white;
+  color: var(--ink);
+  padding: 9px;
+  font: inherit;
+  min-height: 38px;
+}
+.ops select,
+.op-dialog select {
+  appearance: auto;
+}
+.op-tools > input {
+  width: min(100%, 300px);
+}
+.op-tools > select,
+.op-tools > label {
+  width: auto;
+}
+.op-dialog {
+  width: min(650px, 95vw);
+  max-height: 92vh;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0;
+  box-shadow: 0 18px 80px #17242133;
+}
+.op-dialog::backdrop {
+  background: #15251cb3;
+}
+.op-dialog form {
+  margin: 0;
+  padding: 20px;
+}
+.op-dialog header {
+  margin-bottom: 22px;
+}
+.op-dialog h2 {
+  font-size: 24px;
+}
+.op-dialog .op-x {
+  font-size: 22px;
+  padding: 0 8px;
+  border: 0;
+}
+.op-dialog footer {
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+.op-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.op-form label,
+.ops .op-tools label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.op-wide {
+  grid-column: 1/-1;
+}
+.op-share {
+  max-width: 960px;
+  margin: auto;
+  padding: clamp(18px, 4vw, 48px);
+}
+.op-share section {
+  break-inside: avoid;
+}
+.op-share img {
+  max-height: 70px;
+  max-width: 180px;
+}
+.op-proposal {
+  margin: 16px 0;
+}
+.op-proposal .op-doc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+.op-proposal p {
+  line-height: 1.5;
+}
+.op-viewer {
+  margin: 16px 0;
+}
+@media (max-width: 600px) {
+  .op-form {
+    grid-template-columns: 1fr;
+  }
+  .ops {
+    padding: 16px;
+  }
+  .op-tabs button {
+    padding: 9px 8px;
+  }
+  .op-dialog form {
+    padding: 15px;
+  }
+}
+@media print {
+  .op-noprint {
+    display: none !important;
+  }
+  .op-share,
+  .op-proposal {
+    max-width: none;
+    padding: 0;
+    color: black;
+  }
+  .op-box {
+    box-shadow: none;
+  }
+  .op-doc {
+    break-inside: avoid;
+  }
+}
+#content > .ops,
+#content > .ops:only-child {
+  padding: 0;
+}
+.op-form input[type='checkbox'] {
+  justify-self: start;
+  width: auto;
+  min-height: 0;
+}
+.op-form select,
+.op-tools select {
+  padding-right: 26px;
+}
+
+.op-proposal .op-design-photo {
+  display: block;
+  width: min(100%, 720px);
+  height: auto;
+  max-width: 100%;
+  max-height: none;
+  border-radius: 6px;
+  margin: 16px auto;
+  object-fit: contain;
+}

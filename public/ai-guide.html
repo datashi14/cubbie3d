@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AI tools · Cubbie3D</title>
+    <link rel="stylesheet" href="studio.css" />
+  </head>
+  <body>
+    <main class="shared">
+      <p><a href="/#assistant">Back to the design assistant</a></p>
+      <h1>Connect your model</h1>
+      <section class="panel help-card">
+        <h2>Use a local model</h2>
+        <p>
+          Start a local model server with tool-calling support, such as Ollama. Choose an installed model, set
+          its name in the same terminal, and start Cubbie3D.
+        </p>
+        <pre>
+export CUBBIE_AI_MODEL='your-installed-model'
+export CUBBIE_AI_BASE_URL='http://127.0.0.1:11434/v1'
+python3 server/app.py</pre
+        >
+        <p>
+          The assistant displays the configured model name. Describe the change, inspect the proposed tool
+          calls, and select <b>Apply</b>. Model requests include the text you type, project dimensions, part
+          names and current plan metrics. A local endpoint keeps those requests on your computer. A compatible
+          remote endpoint receives those fields.
+        </p>
+        <p>
+          The optional <code>CUBBIE_AI_KEY</code> environment variable supplies a bearer token to a provider
+          that requires it. Store this value on the server.
+        </p>
+        <h2>Use an external AI client</h2>
+        <p>
+          Export a project under Projects. Register
+          <code>node /absolute/path/tools/mcp.mjs --project /absolute/path/project.json</code> as a stdio MCP
+          server in your AI client. It can inspect the file, discover supported editing tools, preview edits,
+          and apply a reviewed plan. Import the edited JSON into the project library. Node 20 or newer is
+          required for the adapter.
+        </p>
+        <h2>Use quick commands</h2>
+        <p>
+          Without a configured model, the assistant handles the example commands locally. For example, enter
+          <b>Add 3 shelves 720 × 350</b>, or <b>Add a bookcase 900 × 1800 × 320</b> and then
+          <b>Generate cut list</b>.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

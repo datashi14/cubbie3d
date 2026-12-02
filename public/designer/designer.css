@@ -1,0 +1,384 @@
+.ds {
+  --ds-ink: #253e33;
+  --ds-line: #d9ded6;
+  --ds-green: #245743;
+  color: var(--ds-ink);
+  max-width: 1700px;
+  margin: auto;
+  min-width: 0;
+}
+.ds-heading,
+.ds-actions,
+.ds-toolbar,
+.ds-rail,
+.ds-subtabs,
+.ds-caption,
+.ds-prop > header,
+.ds-tabs,
+.ds-list,
+.ds-object,
+.ds-stack {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.ds-heading {
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0 0 1.5rem;
+}
+.ds-heading h1 {
+  font-size: clamp(2rem, 3vw, 3rem);
+  line-height: 1.1;
+  letter-spacing: -0.05em;
+  margin: 0.22rem 0 0.45rem;
+}
+.ds-heading p {
+  margin: 0;
+  color: #57675c;
+}
+.ds-kicker {
+  font: 600 0.8rem system-ui;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+.ds button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42rem;
+  background: #fff;
+  border: 1px solid #cfd8cd;
+  color: var(--ds-ink);
+  border-radius: 6px;
+  padding: 0.48rem 0.68rem;
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+  line-height: 1.35;
+}
+.ds button:hover {
+  background: #f0f4eb;
+}
+.ds button.primary,
+.ds button[aria-pressed='true'] {
+  background: #255740;
+  color: #fff;
+  border-color: #255740;
+}
+.ds button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ds button:focus-visible,
+.ds select:focus-visible,
+.ds input:focus-visible,
+.ds summary:focus-visible {
+  outline: 2px solid #bb722f;
+  outline-offset: 2px;
+}
+.ds-tabs {
+  border-bottom: 1px solid var(--ds-line);
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+.ds-tabs button,
+.ds-tabs button[aria-pressed='true'] {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: #53675a;
+  padding: 0.6rem 0.1rem;
+}
+.ds-tabs button[aria-pressed='true'] {
+  border-bottom-color: var(--ds-green);
+  color: var(--ds-ink);
+  font-weight: 650;
+}
+.ds-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(225px, 26%);
+  gap: 1rem;
+  align-items: start;
+}
+.ds-drawing,
+.ds-prop,
+.ds-report {
+  background: white;
+  border: 1px solid var(--ds-line);
+  border-radius: 12px;
+  min-width: 0;
+  overflow: hidden;
+}
+.ds-toolbar,
+.ds-rail,
+.ds-caption,
+.ds-cabinets,
+.ds-prop,
+.ds-report {
+  padding: 0.75rem 1rem;
+}
+.ds-toolbar,
+.ds-rail {
+  gap: 0.34rem;
+}
+.ds-toolbar button,
+.ds-rail button,
+.ds-subtabs button {
+  padding: 0.38rem 0.52rem;
+}
+.ds-stage {
+  height: clamp(320px, 45vh, 640px);
+  position: relative;
+  width: 100%;
+  background: #eaeade;
+  overflow: hidden;
+}
+.ds-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.ds-stage canvas:active {
+  cursor: grabbing;
+}
+.ds-caption {
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: #5f6c60;
+  padding-top: 0;
+}
+.ds-cabinets,
+.ds-prop details,
+.ds-stack {
+  border-top: 1px solid var(--ds-line);
+}
+.ds h2,
+.ds h3 {
+  line-height: 1.25;
+}
+.ds h2 {
+  font-size: 1.2rem;
+}
+.ds h3 {
+  font-size: 1rem;
+}
+.ds-cabinets h3,
+.ds-prop h2 {
+  margin: 0.25rem 0 0.65rem;
+}
+.ds-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+}
+.ds-object {
+  border: 1px solid var(--ds-line);
+  border-radius: 6px;
+  flex-wrap: nowrap;
+  gap: 0;
+  overflow: hidden;
+}
+.ds-object.selected {
+  border-color: #518267;
+  background: #f1f6ed;
+}
+.ds-object button {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font-size: 0.83rem;
+}
+.ds-object button:first-child {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  text-align: left;
+  flex: 1;
+  justify-content: start;
+}
+.ds-object small {
+  grid-column: 2;
+  color: #5e6d62;
+}
+.ds-object button:last-child {
+  font-size: 0.76rem;
+}
+.ds-prop > header h2 {
+  flex: 1;
+  margin: 0;
+}
+.ds-prop > header {
+  flex-wrap: nowrap;
+}
+.ds-prop details {
+  padding: 0.65rem 0;
+}
+.ds-prop details summary,
+.ds-warnings summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.ds-subtabs {
+  margin: 0.8rem 0;
+}
+.ds-formgrid,
+.ds-docgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.ds-formgrid {
+  margin: 0.65rem 0;
+}
+.ds-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #435747;
+  min-width: 0;
+}
+.ds-field input,
+.ds-field select {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #cbd3c8;
+  background: white;
+  border-radius: 5px;
+  color: #26392d;
+  padding: 0.44rem 0.4rem;
+  font: inherit;
+  height: 2.25rem;
+}
+.ds-field input[type='color'] {
+  padding: 3px;
+}
+.ds-chk {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+.ds-chk input {
+  accent-color: #275c40;
+  width: 1rem;
+  height: 1rem;
+}
+.ds-field select {
+  appearance: auto;
+}
+.ds-stack {
+  margin-top: 1rem;
+  padding-top: 0.7rem;
+}
+.ds-report {
+  padding: 1.15rem;
+}
+.ds-report h2 {
+  margin: 1.15rem 0 0.65rem;
+}
+.ds-report h2:first-child {
+  margin-top: 0;
+}
+.ds-report p,
+.ds-prop p {
+  font-size: 0.9rem;
+}
+.ds-scroll {
+  overflow: auto;
+  margin: 0.55rem 0;
+}
+.ds table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.85rem;
+}
+.ds th,
+.ds td {
+  text-align: left;
+  padding: 0.45rem;
+  border-bottom: 1px solid var(--ds-line);
+}
+.ds th {
+  font-size: 0.8rem;
+  color: #48654f;
+  background: #f1f5ed;
+}
+.ds-docgrid section {
+  border: 1px solid var(--ds-line);
+  border-radius: 7px;
+  padding: 0.85rem;
+}
+.ds-docgrid h3 {
+  margin: 0;
+}
+.ds-docgrid label {
+  margin: 0.5rem 0;
+}
+.ds-docgrid section button {
+  margin: 0.3rem 0.25rem 0 0;
+}
+.ds-warnings {
+  background: #fbf0df;
+  border: 1px solid #dcc39d;
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+  margin-top: 1rem;
+}
+.ds-warnings li {
+  font-size: 0.85rem;
+  line-height: 1.55;
+}
+.ds-shared .ds-stage {
+  height: 50vh;
+}
+.ds-readout {
+  font-weight: 600;
+}
+@media (max-width: 1120px) {
+  .ds-work {
+    grid-template-columns: minmax(0, 1fr) 235px;
+  }
+  .ds-toolbar,
+  .ds-rail,
+  .ds-cabinets {
+    padding: 0.6rem;
+  }
+  .ds-prop {
+    padding: 0.7rem;
+  }
+}
+@media (max-width: 860px) {
+  .ds-work {
+    grid-template-columns: 1fr;
+  }
+  .ds-formgrid {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+  .ds-stage {
+    height: 380px;
+  }
+}
+@media (max-width: 570px) {
+  .ds-docgrid {
+    grid-template-columns: 1fr;
+  }
+  .ds-stage {
+    height: 300px;
+  }
+  .ds-heading {
+    margin-bottom: 0.75rem;
+  }
+  .ds-rail button {
+    font-size: 0.8rem;
+  }
+  .ds-docgrid section {
+    padding: 0.65rem;
+  }
+}

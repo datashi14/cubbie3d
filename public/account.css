@@ -1,0 +1,69 @@
+.bw-account {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+.bw-account h1,
+.bw-account h2 {
+  margin: 0 0 0.5rem;
+}
+.bw-account p {
+  margin: 0.4rem 0 1rem;
+}
+.bw-account .account-card {
+  border: 1px solid var(--line, #cdd3cc);
+  border-radius: 0.8rem;
+  margin: 1rem 0;
+  padding: 1.15rem;
+}
+.bw-account form {
+  display: grid;
+  gap: 0.8rem;
+  max-width: 29rem;
+}
+.bw-account label,
+.bw-account small {
+  display: block;
+}
+.bw-account input {
+  display: block;
+  width: 100%;
+  padding: 0.5rem;
+  margin-top: 0.3rem;
+}
+.account-heading,
+.library-item,
+.account-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.account-actions {
+  justify-content: flex-start;
+}
+.library-item {
+  padding: 0.8rem 0;
+}
+.library-item + .library-item {
+  border-top: 1px solid var(--line, #cdd3cc);
+}
+.history-list {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.history-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.25rem 0;
+}
+.bw-account [data-feedback]:empty {
+  display: none;
+}
+.bw-account [data-feedback] {
+  overflow-wrap: anywhere;
+}

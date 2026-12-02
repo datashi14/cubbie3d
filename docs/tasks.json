@@ -1,0 +1,211 @@
+[
+  {
+    "issue": 2,
+    "area": "Cut planning and material recovery",
+    "tests": [
+      "tests/planner.mjs"
+    ],
+    "tasks": [
+      [
+        "done",
+        "Enter, edit and delete parts with quantities, grain locks and per-edge banding."
+      ],
+      [
+        "done",
+        "Generate multiple deterministic guillotine candidates with kerf and edge trim. Separate material and thickness."
+      ],
+      [
+        "done",
+        "Plan from finite sheets and offcuts. Compare yield, placed quantities and internal saw travel."
+      ],
+      [
+        "done",
+        "Inspect layouts, reserve offcuts, and export CSV and printable cutting sheets."
+      ],
+      [
+        "next",
+        "Benchmark representative shop jobs and compare the heuristic with known optimal layouts."
+      ]
+    ]
+  },
+  {
+    "issue": 3,
+    "area": "Cabinet design and room planning",
+    "tests": [
+      "tests/designer.mjs"
+    ],
+    "tasks": [
+      [
+        "done",
+        "Build kitchens and storage from 16 presets and user-saved presets."
+      ],
+      [
+        "done",
+        "Draw in a room with doors, windows, niches, columns and shared installation heights."
+      ],
+      [
+        "done",
+        "Place, rotate, copy, hide, dimension, measure, undo and inspect cabinets and opening fronts."
+      ],
+      [
+        "done",
+        "Configure interiors, doors, drawers, fillers, legs, backs, joints, worktops, lighting, finishes and handleless profiles."
+      ],
+      [
+        "done",
+        "Fit wardrobes to measured openings and compare shelf deflection under different supports and loads."
+      ],
+      [
+        "done",
+        "Join aligned worktops, plinths and pelmets into continuous blanks and carry stone cutouts across cabinet boundaries."
+      ],
+      [
+        "next",
+        "Extend exact hardware and appliance coverage and verify opening sweeps against more real installations."
+      ]
+    ]
+  },
+  {
+    "issue": 4,
+    "area": "Shop drawings and physical validation",
+    "tests": [
+      "tests/designer.mjs",
+      "tools/shop-browser-check.mjs"
+    ],
+    "tasks": [
+      [
+        "done",
+        "Propagate panel dimensions, grain and banding into the cut planner."
+      ],
+      [
+        "done",
+        "Produce dimensioned drill cards, grouped parts, groove details, stone orders and scaled router templates."
+      ],
+      [
+        "done",
+        "Export SVG/DXF notch contours and dimensioned elevations. Generate branded presentation PNGs."
+      ],
+      [
+        "next",
+        "Drill test pieces for each supported hardware family and compare with current supplier jigs."
+      ],
+      [
+        "next",
+        "Check stone cutouts against supplier radii and installation drawings."
+      ],
+      [
+        "next",
+        "Cut full-scale test templates and verify the DXF origin, units and fit on production equipment."
+      ]
+    ]
+  },
+  {
+    "issue": 5,
+    "area": "Library, stock, costs and proposals",
+    "tests": [
+      "tests/ops-model.mjs"
+    ],
+    "tasks": [
+      [
+        "done",
+        "Create, copy, import, export and restore projects with snapshots and whole-workspace backups."
+      ],
+      [
+        "done",
+        "Track sheet and offcut inventory, reel lengths and band shortages. Set recovery thresholds."
+      ],
+      [
+        "done",
+        "Manage supplier articles, pack prices, discounts and low-stock thresholds. Paste CSV or spreadsheet data."
+      ],
+      [
+        "done",
+        "Cost a project or cabinet by cut area or purchase units. Show missing prices."
+      ],
+      [
+        "done",
+        "Produce and revoke branded proposals with up to four pricing options, terms, tax and deposits."
+      ],
+      [
+        "next",
+        "Reconcile an actual job estimate against its purchase receipts and material consumption."
+      ]
+    ]
+  },
+  {
+    "issue": 6,
+    "area": "AI-assisted design",
+    "tests": [
+      "tests/assistant.mjs",
+      "tests/assistant_test.py",
+      "tests/mcp.mjs",
+      "tests/advanced-commands.mjs"
+    ],
+    "tasks": [
+      [
+        "done",
+        "Expose an allowlisted project-edit schema shared by the browser, model gateway and file CLI."
+      ],
+      [
+        "done",
+        "Propose cabinet, room, panel, material and cutting-plan edits through a tool-calling endpoint."
+      ],
+      [
+        "done",
+        "Preview changes, reject invalid requests atomically, apply reviewed edits, and undo in the browser."
+      ],
+      [
+        "done",
+        "Support built-in quick commands and external AI clients through the stdio MCP adapter."
+      ],
+      [
+        "done",
+        "Configure individual panels, columns, presets, cutouts and proposal options. Download manufacturing reports from the assistant."
+      ],
+      [
+        "next",
+        "Evaluate free-form prompts on installed local model families and record adherence, latency, and useful model sizes."
+      ]
+    ]
+  },
+  {
+    "issue": 7,
+    "area": "Personal server, sharing and releases",
+    "tests": [
+      "tests/server_test.py",
+      "tests/board_test.py",
+      "tools/browser-check.mjs",
+      "tests/i18n.mjs"
+    ],
+    "tasks": [
+      [
+        "done",
+        "Run on loopback with Python, browser-local projects and optional SQLite accounts."
+      ],
+      [
+        "done",
+        "Save versioned projects and detect concurrent edits. Publish revocable read-only design and proposal snapshots."
+      ],
+      [
+        "done",
+        "Exercise the desktop and mobile workflows in a real browser with an isolated database."
+      ],
+      [
+        "done",
+        "Provide setup, licensing, automated checks and reproducible contributor tasks."
+      ],
+      [
+        "done",
+        "Switch the main interface between English, German, Spanish, Polish, Portuguese and Russian."
+      ],
+      [
+        "next",
+        "Complete native GitHub Projects setup using an account with project-write access."
+      ],
+      [
+        "next",
+        "Test additional browsers and audit keyboard navigation and language coverage across exports."
+      ]
+    ]
+  }
+]

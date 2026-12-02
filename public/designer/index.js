@@ -1,0 +1,1317 @@
+import { makeModule, presets, uid, buildProject, defaultRoom, footprint, r1, toCutParts } from './model.js';
+import { drawerKits } from './drawer-kits.js';
+import { createView } from './view.js';
+import { esc, printSheet, drillingHtml, stoneHtml, routerFile, elevationSvg, saveFile } from './documents.js';
+import { formDialog, icon } from '../ui.js';
+
+const css = () => {
+  if (!document.querySelector('link[data-ds]')) {
+    const l = document.createElement('link');
+    l.dataset.ds = 'true';
+    l.rel = 'stylesheet';
+    l.href = new URL('./designer.css', import.meta.url);
+    document.head.append(l);
+  }
+};
+const btn = (id, label, ic = '', ex = '') =>
+  '<button type="button" data-d="' +
+  id +
+  '" ' +
+  ex +
+  '>' +
+  (ic ? icon(ic, 16) : '') +
+  esc(label) +
+  '</button>';
+const ico = (id, title, ic, disabled = false) =>
+  '<button type="button" class="ds-icon" title="' +
+  esc(title) +
+  '" aria-label="' +
+  esc(title) +
+  '" data-d="' +
+  id +
+  '" ' +
+  (disabled ? 'disabled' : '') +
+  '>' +
+  icon(ic, 17) +
+  '</button>';
+const option = (v, l, sel) =>
+  '<option value="' + esc(v) + '" ' + (v === sel ? 'selected' : '') + '>' + esc(l) + '</option>';
+const fld = (k, label, v, type = 'text', attrs = '') =>
+  '<label class="ds-field">' +
+  esc(label) +
+  '<input name="' +
+  k +
+  '" type="' +
+  type +
+  '" value="' +
+  esc(v) +
+  '" ' +
+  attrs +
+  '></label>';
+const num = (k, label, v, min = 0, max = 12000) =>
+  fld(k, label, v, 'number', 'required step="1" min="' + min + '" max="' + max + '"');
+const sel = (k, label, items, current) =>
+  '<label class="ds-field">' +
+  esc(label) +
+  '<select name="' +
+  k +
+  '">' +
+  items.map((it) => (Array.isArray(it) ? option(it[0], it[1], current) : option(it, it, current))).join('') +
+  '</select></label>';
+const chk = (k, label, v) =>
+  '<label class="ds-chk"><input type="checkbox" name="' +
+  k +
+  '" ' +
+  (v ? 'checked' : '') +
+  '>' +
+  esc(label) +
+  '</label>';
+const grid = (...fields) => '<div class="ds-formgrid">' + fields.join('') + '</div>';
+const section = (name, fields, opened = false) =>
+  '<details data-section="' +
+  esc(name) +
+  '" ' +
+  (opened ? 'open' : '') +
+  '><summary>' +
+  esc(name) +
+  '</summary>' +
+  fields +
+  '</details>';
+const copy = (o) => JSON.parse(JSON.stringify(o));
+function fields(form, typed, flags = []) {
+  const out = {};
+  for (const [key, v] of form) {
+    out[key] = typed.includes(key) ? Number(v) : v;
+  }
+  for (const key of flags) out[key] = form.has(key);
+  return out;
+}
+const materialList = (state) =>
+  '<datalist id="ds-materials">' +
+  [
+    ...new Set([
+      'Birch plywood',
+      'Natural oak',
+      'Hardboard',
+      'Paint-grade MDF',
+      ...(state.stock ?? []).map((x) => x.material ?? x.name).filter(Boolean),
+    ]),
+  ]
+    .map((v) => option(v, v))
+    .join('') +
+  '</datalist>';
+const languages = [
+  ['en', 'English'],
+  ['de', 'Deutsch'],
+  ['es', 'Español'],
+  ['pl', 'Polski'],
+  ['pt', 'Português'],
+  ['ru', 'Русский'],
+];
+const toggle = (id, label, status) => btn(id, label, '', 'aria-pressed="' + Boolean(status) + '"');
+const msg = (ctx, v) => ctx.notify?.(v);
+function dataTable(head, rows) {
+  return (
+    '<div class="ds-scroll"><table><thead><tr>' +
+    head.map((h) => '<th>' + esc(h) + '</th>').join('') +
+    '</tr></thead><tbody>' +
+    rows.map((row) => '<tr>' + row.map((c) => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('') +
+    '</tbody></table></div>'
+  );
+}
+export function mountViewer(el, ctx) {
+  css();
+  const project = ctx.project ?? ctx;
+  const data = buildProject(project);
+  el.innerHTML =
+    '<section class="ds ds-shared"><div class="ds-stage"><canvas aria-label="Interactive 3D cabinet presentation"></canvas></div><div class="ds-rail">' +
+    btn('open', 'Open fronts') +
+    btn('dims', 'Dimensions') +
+    btn('measure', 'Measure corners') +
+    btn('fit', 'Fit view') +
+    '<span class="ds-readout" role="status"></span></div></section>';
+  const read = el.querySelector('.ds-readout'),
+    opts = { photo: true, onMeasure: (s) => (read.textContent = s) };
+  const view = createView(el.querySelector('canvas'), data, opts);
+  el.onclick = (e) => {
+    const b = e.target.closest('[data-d]');
+    if (!b) return;
+    const key = b.dataset.d;
+    if (key === 'fit') view.reset();
+    else {
+      opts[key] = !opts[key];
+      b.setAttribute('aria-pressed', String(opts[key]));
+      view.change({ [key]: opts[key] });
+      read.textContent = key === 'measure' && opts.measure ? 'Choose two corners' : '';
+    }
+  };
+  return () => {
+    view.dispose();
+    el.onclick = null;
+  };
+}
+export function mountDesigner(el, ctx) {
+  css();
+  const p = ctx.project,
+    state = ctx.state ?? {};
+  p.modules ??= [];
+  p.room ??= defaultRoom();
+  p.room.features ??= [];
+  state.cabinetPresets ??= [];
+  let selected = p.modules[0]?.id,
+    part = null,
+    page = 'Drawing',
+    inspector = 'Cabinet',
+    view,
+    data,
+    cam,
+    openDetails = [],
+    history = (p.designHistory ??= { undo: [], redo: [] });
+  const modes = {
+    open: false,
+    section: false,
+    byBoard: false,
+    dims: false,
+    sag: false,
+    room: false,
+    measure: false,
+    photo: false,
+    move: false,
+    hidden: [],
+    hiddenLayers: [],
+    hiddenParts: [],
+  };
+  let language = p.docLanguage ?? 'en',
+    onlySelected = false,
+    onlyDrilled = false,
+    groupDrill = true,
+    edgeDrill = true;
+  const active = () => p.modules.find((m) => m.id === selected);
+  const snapshot = () => JSON.stringify({ modules: p.modules, room: p.room });
+  function record(fn) {
+    const before = snapshot();
+    fn();
+    if (snapshot() !== before) {
+      history.undo.push(before);
+      if (history.undo.length > 20) history.undo.shift();
+      history.redo.length = 0;
+    }
+    ctx.save();
+    draw();
+  }
+  function travel(direction) {
+    const from = history[direction];
+    if (!from?.length) return;
+    history[direction === 'undo' ? 'redo' : 'undo'].push(snapshot());
+    Object.assign(p, JSON.parse(from.pop()));
+    if (!active()) selected = p.modules[0]?.id;
+    ctx.save();
+    draw();
+  }
+  function note(text) {
+    const e = el.querySelector('.ds-readout');
+    if (e) e.textContent = text;
+  }
+  function nextX() {
+    return p.modules.reduce(
+      (max, m) => Math.max(max, Number(m.x ?? 0) + footprint(makeModule(m.type, m)).width),
+      0,
+    );
+  }
+  function addDialog() {
+    const available = [
+      ...new Map([...(p.cabinetPresets ?? []), ...state.cabinetPresets].map((x) => [x.id, x])).values(),
+    ];
+    const items = Object.entries(presets)
+      .map(([k, v]) => [k, v[0]])
+      .concat(available.map((x) => ['custom:' + x.id, x.name + ' (saved)']));
+    formDialog(
+      'Add cabinet',
+      grid(
+        sel('type', 'Preset', items, 'base'),
+        fld('name', 'Cabinet name', '', 'text', 'placeholder="Use preset name" maxlength="100"'),
+      ),
+      (f) => {
+        const type = f.get('type'),
+          custom = available.find((x) => 'custom:' + x.id === type);
+        const m = custom
+          ? makeModule(custom.module.type, { ...copy(custom.module), id: uid() })
+          : makeModule(type);
+        if (!custom) {
+          const room = { ...defaultRoom(), ...p.room };
+          if (['wall', 'hood'].includes(type)) {
+            m.y = room.wallHeight;
+            m.height = Math.max(150, room.upperHeight - room.wallHeight);
+          }
+          if (m.worktop !== 'none') m.height = room.workHeight - m.topThickness;
+        }
+        m.x = nextX();
+        if (f.get('name')?.trim()) m.name = f.get('name').trim();
+        record(() => {
+          p.modules.push(m);
+          selected = m.id;
+          part = null;
+          page = 'Drawing';
+          cam = null;
+        });
+      },
+      'Add cabinet',
+    );
+  }
+  function roomDialog() {
+    const r = { ...defaultRoom(), ...p.room };
+    formDialog(
+      'Room and kitchen levels',
+      grid(
+        num('width', 'Room width · mm', r.width, 400),
+        num('depth', 'Room depth · mm', r.depth, 400),
+        num('height', 'Ceiling · mm', r.height, 400),
+        num('workHeight', 'Work surface · mm', r.workHeight, 250),
+        num('wallHeight', 'Wall cabinets start · mm', r.wallHeight, 300),
+        num('upperHeight', 'Tall units finish · mm', r.upperHeight, 450),
+        chk('update', 'Align cabinets to these levels', false),
+        chk('continuousRuns', 'Join continuous tops, plinths and pelmets', r.continuousRuns),
+        num('worktopBlank', 'Laminate blank length · mm', r.worktopBlank, 100),
+        num('stoneBlank', 'Stone blank length · mm', r.stoneBlank, 100),
+        num('plinthBlank', 'Plinth blank length · mm', r.plinthBlank, 100),
+        num('pelmetBlank', 'Pelmet blank length · mm', r.pelmetBlank, 100),
+      ),
+      (f) => {
+        const v = fields(
+          f,
+          [
+            'width',
+            'height',
+            'depth',
+            'workHeight',
+            'wallHeight',
+            'upperHeight',
+            'worktopBlank',
+            'stoneBlank',
+            'plinthBlank',
+            'pelmetBlank',
+          ],
+          ['continuousRuns'],
+        );
+        delete v.update;
+        if (v.upperHeight <= v.wallHeight || v.upperHeight > v.height) {
+          msg(ctx, 'Upper cabinet height must lie between wall-cabinet start and ceiling.');
+          return false;
+        }
+        record(() => {
+          Object.assign(p.room, v);
+          modes.room = true;
+          if (f.has('update'))
+            for (const m of p.modules) {
+              if (['wall', 'hood'].includes(m.type)) {
+                m.y = v.wallHeight;
+                m.height = v.upperHeight - v.wallHeight;
+              } else if (['larder', 'fridge', 'pullout'].includes(m.type)) m.height = v.upperHeight;
+              else if (m.worktop !== 'none') m.height = v.workHeight - (m.topThickness ?? 30);
+            }
+        });
+      },
+    );
+  }
+  function roomFeature() {
+    formDialog(
+      'Room feature',
+      grid(
+        sel('kind', 'Feature', ['Door', 'Window', 'Column', 'Niche'], 'Door'),
+        sel('wall', 'Wall', ['back', 'front', 'left', 'right'], 'back'),
+        num('at', 'Offset along wall · mm', 200),
+        num('sill', 'Height above floor · mm', 0),
+        num('depth', 'Column / niche depth · mm', 300, 1),
+        num('width', 'Width · mm', 800, 10),
+        num('height', 'Height · mm', 2000, 10),
+      ),
+      (f) => {
+        const v = fields(f, ['at', 'sill', 'width', 'height', 'depth']);
+        const limit = ['front', 'back'].includes(v.wall) ? p.room.width : p.room.depth;
+        if (v.at + v.width > limit || v.sill + v.height > p.room.height) {
+          msg(ctx, 'The feature extends beyond this wall.');
+          return false;
+        }
+        record(() => {
+          p.room.features.push({ ...v, id: uid() });
+          modes.room = true;
+        });
+      },
+      'Add feature',
+    );
+  }
+  function updateFields(m) {
+    const inspectorForm = el.querySelector('#ds-props');
+    if (!inspectorForm.reportValidity()) return;
+    const fs = new FormData(inspectorForm),
+      numeric = [...inspectorForm.querySelectorAll('input[type=number]')].map((n) => n.name);
+    const flags = [...inspectorForm.querySelectorAll('input[type=checkbox]')].map((n) => n.name);
+    const v = fields(fs, numeric, flags);
+    if (
+      v.width <=
+      2 * v.thickness +
+        v.fillLeft +
+        v.fillRight +
+        (v.endLeft ? v.thickness : 0) +
+        (v.endRight ? v.thickness : 0)
+    ) {
+      msg(ctx, 'Allow space for both sides and the interior opening.');
+      return;
+    }
+
+    record(() => Object.assign(m, v));
+    msg(ctx, 'Cabinet updated');
+  }
+  function props(model) {
+    const m = model.m;
+    return (
+      '<form id="ds-props">' +
+      section(
+        'Cabinet size',
+        grid(
+          fld('name', 'Name', m.name, 'text', 'required maxlength="100"'),
+          num('width', 'Width · mm', m.width, 100),
+          num('height', 'Height · mm', m.height, 100),
+          num('depth', 'Depth · mm', m.depth, 100),
+        ),
+        true,
+      ) +
+      section(
+        'Position',
+        grid(
+          num('x', 'X · mm', m.x, -12000),
+          num('y', 'Elevation · mm', m.y, 0),
+          num('z', 'Z · mm', m.z, -12000),
+        ),
+      ) +
+      section(
+        'Boards and finish',
+        grid(
+          fld('material', 'Carcass board', m.material, 'text', 'list="ds-materials" required'),
+          num('thickness', 'Board thickness · mm', m.thickness, 6, 60),
+          fld('frontMaterial', 'Front board', m.frontMaterial, 'text', 'list="ds-materials" required'),
+          fld('color', 'Carcass finish', m.color, 'color'),
+          fld('frontColor', 'Front finish', m.frontColor, 'color'),
+          fld('paintRAL', 'Front paint · RAL code', m.paintRAL, 'text', 'maxlength="12"'),
+          sel('sheen', 'Paint sheen', ['Matt', 'Satin', 'Gloss'], m.sheen),
+          fld('drawerMaterial', 'Drawer kit board', m.drawerMaterial, 'text', 'list="ds-materials" required'),
+          fld('backMaterial', 'Back material', m.backMaterial, 'text', 'required'),
+          num('backThickness', 'Back thickness · mm', m.backThickness, 1, 36),
+          sel('back', 'Back fitting', ['overlay', 'groove', 'none'], m.back),
+          num('backset', 'Groove inset · mm', m.backset, 6, 90),
+        ),
+      ) +
+      section(
+        'Doors and drawers',
+        grid(
+          num('doors', 'Door leaves', m.doors, 0, 8),
+          sel('hand', 'Single-door hinge', ['left', 'right'], m.hand),
+          sel('handle', 'Handle', ['bar', 'push', 'gola', 'none'], m.handle),
+          sel('hinge', 'Hinge family', ['Concealed 35 mm', 'Blum CLIP top', 'Emuca cup hinge'], m.hinge),
+          num('pullSpacing', 'Pull fixing centres · mm', m.pullSpacing, 16, 600),
+          num('gap', 'Front gap · mm', m.gap, 1, 20),
+          chk('inset', 'Inset fronts', m.inset),
+          num('drawers', 'Drawers per column', m.drawers, 0, 20),
+          sel(
+            'runner',
+            'Runner system',
+            ['Side mount', 'Undermount', 'Push to open', ...Object.keys(drawerKits)],
+            m.runner,
+          ),
+          chk('innerDrawer', 'Purchased inner drawer', m.innerDrawer),
+        ),
+      ) +
+      section(
+        'Interior and joinery',
+        grid(
+          num('sections', 'Columns', m.sections, 1, 8),
+          num('shelves', 'Shelves per column', m.shelves, 0, 30),
+          chk('adjustable', 'Shelves on pins', m.adjustable),
+          chk('rail', 'Hanging rail', m.rail),
+          chk('pullout', 'Pull-out insert', m.pullout),
+          sel('joint', 'Carcass joints', ['screw', 'cam'], m.joint),
+          num('load', 'Shelf load · kg/m²', m.load, 0, 500),
+          num('topBox', 'Top box height · mm', m.topBox, 0, 1500),
+        ),
+      ) +
+      section(
+        'Shelf load simulation',
+        grid(
+          num('modulus', 'Elastic modulus · MPa', m.modulus, 500, 25000),
+          sel(
+            'creep',
+            'Deflection multiplier',
+            [
+              ['1', '1 × immediate'],
+              ['1.5', '1.5 ×'],
+              ['2', '2 ×'],
+              ['3.25', '3.25 ×'],
+            ],
+            String(m.creep),
+          ),
+          sel(
+            'lamination',
+            'Effective stiffness',
+            [
+              ['1', 'Single board'],
+              ['2', 'Two loose boards'],
+              ['5.5', 'Glued double board'],
+            ],
+            String(m.lamination),
+          ),
+          chk('rearSupport', 'Rear edge fully supported', m.rearSupport),
+          chk('centreSupport', 'Centre upright support', m.centreSupport),
+        ),
+      ) +
+      section(
+        'Feet, fillers and light',
+        grid(
+          num('legHeight', 'Leg height · mm', m.legHeight, 0, 400),
+          sel('legMode', 'Foot layout', ['auto', 'four'], m.legMode),
+          chk('plinth', 'Front plinth', m.plinth),
+          num('pelmet', 'Pelmet height · mm', m.pelmet, 0, 250),
+          chk('light', 'LED lighting', m.light),
+          chk('endLeft', 'Left end panel', m.endLeft),
+          chk('endRight', 'Right end panel', m.endRight),
+          num('fillLeft', 'Left filler · mm', m.fillLeft, 0, 500),
+          num('fillRight', 'Right filler · mm', m.fillRight, 0, 500),
+        ),
+      ) +
+      section(
+        'Worktop and appliances',
+        grid(
+          sel('worktop', 'Surface', ['none', 'laminate', 'stone'], m.worktop),
+          num('topThickness', 'Top thickness · mm', m.topThickness, 8, 120),
+          num('overhang', 'Overhang · mm', m.overhang, 0, 600),
+          num('splash', 'Splashback height · mm', m.splash, 0, 1800),
+          sel(
+            'appliance',
+            'Appliance',
+            ['None', 'Sink', 'Hob', 'Oven', 'Dishwasher', 'Hood', 'Refrigerator'],
+            m.appliance,
+          ),
+        ),
+      ) +
+      '<button type="submit" class="primary">Apply changes</button></form>' +
+      '<div class="ds-stack">' +
+      btn('preset', 'Save as preset') +
+      btn('cell', 'Configure a column') +
+      btn('niche', 'Fit to measured niche') +
+      (m.appliance === 'Hob' || m.appliance === 'Sink' ? btn('cutout', 'Set worktop cutout') : '') +
+      '</div>'
+    );
+  }
+  function partsPanel(model) {
+    const current = model.panels.find((x) => x.id === part) ?? model.panels[0];
+    if (!current) return '<p>This opening uses purchased fittings.</p>';
+    return (
+      '<label class="ds-field">Selected part<select id="ds-part">' +
+      model.panels.map((p) => option(p.id, p.label, current.id)).join('') +
+      '</select></label>' +
+      '<p>' +
+      current.width +
+      ' × ' +
+      current.height +
+      ' × ' +
+      current.thickness +
+      ' mm</p>' +
+      btn('editpart', 'Edit panel', 'edit') +
+      '<h3>Drilling</h3>' +
+      dataTable(
+        ['Operation', 'X', 'Y', 'Ø'],
+        current.holes.map((h) => [h.kind, h.x, h.y, h.diam]),
+      ) +
+      '<h3>Hardware</h3>' +
+      dataTable(
+        ['Article', 'Qty'],
+        model.hardware.map((h) => [h.name, h.qty]),
+      )
+    );
+  }
+  function editPanel(m) {
+    const model = data.modules.find((x) => x.m.id === m.id),
+      b = model.panels.find((x) => x.id === part) ?? model.panels[0],
+      ov = m.partSettings?.[b.key] ?? {};
+    formDialog(
+      'Edit ' + b.label,
+      grid(
+        fld('material', 'Board', b.material, 'text', 'required list="ds-materials"'),
+        fld('band', 'Band material', b.band ?? '', 'text', 'list="ds-materials"'),
+        sel(
+          'paintMode',
+          'Panel paint',
+          [
+            ['inherit', 'Use cabinet finish'],
+            ['custom', 'Specify RAL'],
+            ['clear', 'Unpainted'],
+          ],
+          Object.hasOwn(ov, 'paintRAL') ? (ov.paintRAL ? 'custom' : 'clear') : 'inherit',
+        ),
+        fld('paintRAL', 'RAL code', b.paint?.ral ?? '', 'text', 'maxlength="12"'),
+        sel('sheen', 'Paint sheen', ['Matt', 'Satin', 'Gloss'], b.paint?.sheen ?? m.sheen),
+        sel('grain', 'Panel grain direction', ['width', 'height'], b.grain),
+        chk('rotate', 'Allow rotation on sheet', b.rotate),
+        num(
+          'widthOffset',
+          'Far width face offset · mm',
+          ov.widthOffset ?? 0,
+          1 - b.width + (ov.widthOffset ?? 0),
+          2000,
+        ),
+        num(
+          'heightOffset',
+          'Far height face offset · mm',
+          ov.heightOffset ?? 0,
+          1 - b.height + (ov.heightOffset ?? 0),
+          2000,
+        ),
+        ...['Top', 'Right', 'Bottom', 'Left'].map((x, i) => chk('e' + i, x + ' edge band', b.edges[i])),
+      ),
+      (f) => {
+        record(() => {
+          m.partSettings ??= {};
+          m.partSettings[b.key] = {
+            ...(f.get('paintMode') === 'inherit'
+              ? {}
+              : {
+                  paintRAL: f.get('paintMode') === 'clear' ? '' : f.get('paintRAL').trim(),
+                  sheen: f.get('sheen'),
+                }),
+            material: f.get('material'),
+            band: f.get('band'),
+            grain: f.get('grain'),
+            rotate: f.has('rotate'),
+            widthOffset: Number(f.get('widthOffset')),
+            heightOffset: Number(f.get('heightOffset')),
+            edges: [0, 1, 2, 3].map((i) => f.has('e' + i)),
+          };
+        });
+      },
+    );
+  }
+  function summary() {
+    const counters = new Map();
+    for (const item of data.hardware) counters.set(item.name, (counters.get(item.name) ?? 0) + item.qty);
+    const sag = data.parts
+      .filter((x) => x.sag !== undefined)
+      .map((x) => [x.name, x.sag + ' mm', r1(x.width / 200) + ' mm']);
+    return (
+      '<div class="ds-report"><h2>Bill of materials</h2>' +
+      dataTable(
+        ['Board', 'Parts', 'Area', 'Edge band'],
+        data.boards.map((x) => [x.material, x.qty, x.area.toFixed(2) + ' m²', x.banding.toFixed(2) + ' m']),
+      ) +
+      btn('swap', 'Replace a board across the project', 'swatch') +
+      '<h2>Hardware</h2>' +
+      dataTable(['Article', 'Quantity'], [...counters]) +
+      '<h2>Purchased parts</h2>' +
+      dataTable(
+        ['Item', 'Material', 'Size · mm'],
+        data.bought.map((x) => [x.name, x.material, [x.width, x.height, x.thickness].join(' × ')]),
+      ) +
+      '<h2>Shelf deflection</h2><p>Estimated under self-weight and the cabinet’s specified uniform load. Two-way grillage with configurable support, material modulus and long-term deflection multiplier.</p>' +
+      dataTable(['Shelf', 'Estimate', 'Span / 200'], sag) +
+      '</div>'
+    );
+  }
+  function docs() {
+    const hasStone = data.bought.some((v) => v.material === 'Stone'),
+      notches = data.parts.filter((p) => p.notch),
+      angles = [...new Set(data.modules.map((v) => v.m.angle))];
+    return (
+      '<div class="ds-report"><h2>Shop documents</h2><div class="ds-docgrid"><section><h3>Drilling cards</h3><p>Panel drawings with hole datums, diameters, depths, banding and operations.</p>' +
+      sel('lang', 'Document headings', languages, language) +
+      chk('scope', 'Selected cabinet only', onlySelected) +
+      chk('group', 'Group repeated parts', groupDrill) +
+      chk('drilled', 'Only parts with machining', onlyDrilled) +
+      chk('edges', 'Include edge-only parts', edgeDrill) +
+      btn('drill', 'Print drilling cards', 'print') +
+      '</section>' +
+      '<section><h3>Stone order</h3><p>Dimensioned slabs, waterfall ends, splashbacks and rectangular appliance openings.</p>' +
+      btn('stone', 'Print stone order', 'print', hasStone ? '' : 'disabled') +
+      '</section>' +
+      '<section><h3>Router templates</h3><p>Full-size corner profiles for cabinets fitted with Gola rails.</p>' +
+      sel(
+        'router',
+        'Panel',
+        notches.map((p) => [p.id, p.name]),
+        notches[0]?.id,
+      ) +
+      num('strip', 'Template strip depth · mm', 100, 40, 1000) +
+      btn('svg', 'SVG template', 'download', notches.length ? '' : 'disabled') +
+      btn('dxf', 'DXF template', 'download', notches.length ? '' : 'disabled') +
+      '</section>' +
+      '<section><h3>Elevation drawing</h3><p>Front elevations grouped by cabinet orientation.</p>' +
+      sel(
+        'wall',
+        'Orientation',
+        angles.map((v) => [v, v + '°']),
+        angles[0],
+      ) +
+      fld('annotation', 'Drawing note', '', 'text', 'maxlength="150"') +
+      btn('elevation', 'Save SVG', 'download') +
+      btn('elevationpng', 'Save PNG', 'download') +
+      '</section></div></div>'
+    );
+  }
+  function tools() {
+    return (
+      '<div class="ds-rail">' +
+      ['move', 'open', 'section', 'dims', 'room', 'measure', 'byBoard', 'sag', 'photo']
+        .map((key, i) =>
+          toggle(
+            key,
+            [
+              'Move',
+              'Open fronts',
+              'Section',
+              'Dimensions',
+              'Room',
+              'Measure',
+              'By board',
+              'Shelf sag',
+              'Presentation',
+            ][i],
+            modes[key],
+          ),
+        )
+        .join('') +
+      btn('layers', 'Layers', 'layers') +
+      btn('photoExport', 'Save PNG', 'download') +
+      '</div>'
+    );
+  }
+  function draw() {
+    if (view) {
+      cam = { ...view.cam };
+      view.dispose();
+      view = null;
+    }
+    const opened = el.querySelectorAll('#ds-props details');
+    if (opened.length) openDetails = [...opened].filter((d) => d.open).map((d) => d.dataset.section);
+    data = buildProject(p);
+    const model = data.modules.find((x) => x.m.id === selected) ?? data.modules[0];
+    selected = model?.m.id;
+    el.innerHTML =
+      '<section class="ds"><div class="ds-heading"><div><p class="ds-kicker">Cabinet studio</p><h1>3D designer</h1><p>' +
+      esc(p.name || 'Untitled project') +
+      ' · ' +
+      data.modules.length +
+      ' cabinets · ' +
+      data.parts.length +
+      ' panel parts</p></div><div class="ds-actions">' +
+      btn('add', 'Add cabinet', 'plus') +
+      btn('send', 'Send to cut plan', 'plan', 'class="primary" ' + (!data.parts.length ? 'disabled' : '')) +
+      '</div></div>' +
+      '<div class="ds-tabs">' +
+      ['Drawing', 'Materials', 'Documents']
+        .map((v) => btn(v, v, '', 'aria-pressed="' + (page === v) + '"'))
+        .join('') +
+      '</div>' +
+      (page === 'Drawing'
+        ? '<div class="ds-work"><section class="ds-drawing"><div class="ds-toolbar">' +
+          ico('undo', 'Undo', 'undo', !history.undo.length) +
+          btn('redo', 'Redo', '', 'title="Redo" ' + (!history.redo.length ? 'disabled' : '')) +
+          btn('roomEdit', 'Room setup', 'settings') +
+          btn('feature', 'Add opening') +
+          btn('roomPlan', 'Floor plan') +
+          btn('fit', 'Fit view', 'expand') +
+          btn('front', 'Front') +
+          btn('top', 'Top') +
+          '</div><div class="ds-stage"><canvas tabindex="0" aria-label="3D cabinet drawing. Drag to orbit, scroll to zoom, Shift-drag to pan."></canvas></div>' +
+          tools() +
+          '<div class="ds-caption"><span>Drag to orbit · Scroll to zoom · Shift-drag to pan</span><span class="ds-readout" role="status"></span></div>' +
+          '<div class="ds-cabinets"><h3>Cabinets</h3><div class="ds-list">' +
+          data.modules
+            .map(
+              ({ m }) =>
+                '<div class="ds-object ' +
+                (m.id === selected ? 'selected' : '') +
+                '"><button type="button" translate="no" data-module="' +
+                esc(m.id) +
+                '">' +
+                icon('cabinet', 17) +
+                '<span>' +
+                esc(m.name) +
+                '</span><small>' +
+                m.width +
+                ' × ' +
+                m.height +
+                ' × ' +
+                m.depth +
+                '</small></button><button data-hide="' +
+                esc(m.id) +
+                '" aria-label="Toggle visibility of ' +
+                esc(m.name) +
+                '">' +
+                (modes.hidden.includes(m.id) ? 'Show' : 'Hide') +
+                '</button></div>',
+            )
+            .join('') +
+          '</div></div></section>' +
+          '<aside class="ds-prop"><header><h2 translate="no">' +
+          esc(model?.m.name ?? 'Cabinet properties') +
+          '</h2>' +
+          (model
+            ? ico('copy', 'Duplicate cabinet', 'layers') + ico('delete', 'Remove cabinet', 'trash')
+            : '') +
+          '</header>' +
+          (model
+            ? '<div class="ds-subtabs">' +
+              ['Cabinet', 'Parts'].map((v) => toggle(v, v, inspector === v)).join('') +
+              btn('rotate', 'Rotate 90°') +
+              btn('snap', 'Snap to run') +
+              '</div>' +
+              (inspector === 'Cabinet' ? props(model) : partsPanel(model))
+            : '<p>Add a cabinet to set dimensions, hardware and finishes.</p>') +
+          '</aside></div>'
+        : page === 'Materials'
+          ? summary()
+          : docs()) +
+      (data.warnings.length
+        ? '<details class="ds-warnings"><summary>' +
+          data.warnings.length +
+          ' design checks</summary><ul>' +
+          [...new Set(data.warnings.map((w) => w.text))].map((s) => '<li>' + esc(s) + '</li>').join('') +
+          '</ul></details>'
+        : '') +
+      materialList(state) +
+      '</section>';
+    if (page === 'Drawing') {
+      if (openDetails.length)
+        for (const d of el.querySelectorAll('#ds-props details'))
+          d.open = openDetails.includes(d.dataset.section);
+      view = createView(el.querySelector('canvas'), data, {
+        ...modes,
+        camera: cam,
+        selected,
+        part,
+        onMeasure: note,
+        onMove: (id, x, z) =>
+          record(() => {
+            const v = p.modules.find((m) => m.id === id);
+            v.x = x;
+            v.z = z;
+            selected = id;
+          }),
+        onPick: (id, key) => {
+          selected = id;
+          part = key;
+          inspector = key ? 'Parts' : 'Cabinet';
+          draw();
+        },
+      });
+      const form = el.querySelector('#ds-props');
+      if (form)
+        form.onsubmit = (e) => {
+          e.preventDefault();
+          updateFields(active());
+        };
+      const select = el.querySelector('#ds-part');
+      if (select)
+        select.onchange = () => {
+          part = select.value;
+          draw();
+        };
+    }
+  }
+  function plan() {
+    const r = data.room,
+      drawSvg =
+        '<svg viewBox="-40 -40 ' +
+        (r.width + 80) +
+        ' ' +
+        (r.depth + 80) +
+        '" aria-label="Room footprint"><rect width="' +
+        r.width +
+        '" height="' +
+        r.depth +
+        '" fill="#f4f3e9" stroke="#526951" stroke-width="16"/>' +
+        data.modules
+          .map(({ m }) => {
+            const a = footprint(m);
+            return (
+              '<rect x="' +
+              a.x +
+              '" y="' +
+              a.z +
+              '" width="' +
+              a.width +
+              '" height="' +
+              a.depth +
+              '" fill="' +
+              esc(m.color) +
+              '" stroke="#697659" stroke-width="6"/><text x="' +
+              (a.x + 15) +
+              '" y="' +
+              (a.z + 100) +
+              '" font-size="70">' +
+              esc(m.name) +
+              '</text>'
+            );
+          })
+          .join('') +
+        r.features
+          .map((f) => {
+            const horizontal = ['back', 'front'].includes(f.wall),
+              x = horizontal ? f.at : f.wall === 'left' ? 0 : r.width,
+              z = horizontal ? (f.wall === 'back' ? 0 : r.depth) : f.at;
+            return (
+              '<line x1="' +
+              x +
+              '" y1="' +
+              z +
+              '" x2="' +
+              (x + (horizontal ? f.width : 0)) +
+              '" y2="' +
+              (z + (horizontal ? 0 : f.width)) +
+              '" stroke="#b26c43" stroke-width="40"/>'
+            );
+          })
+          .join('') +
+        '</svg>';
+    formDialog(
+      'Floor plan',
+      drawSvg +
+        '<p>' +
+        r.width +
+        ' × ' +
+        r.depth +
+        ' mm · ceiling ' +
+        r.height +
+        ' mm</p>' +
+        r.features
+          .map((f) =>
+            chk('remove-' + f.id, 'Remove ' + f.kind + ' on ' + f.wall + ' wall at ' + f.at + ' mm', false),
+          )
+          .join(''),
+      (f) => {
+        if ([...f.keys()].length)
+          record(() => {
+            p.room.features = p.room.features.filter((x) => !f.has('remove-' + x.id));
+          });
+      },
+      'Done',
+    );
+  }
+  function setNiche(m) {
+    formDialog(
+      'Fit to measured niche',
+      grid(
+        num('wf', 'Width at floor · mm', m.width, 150),
+        num('wc', 'Width at ceiling · mm', m.width, 150),
+        num('hl', 'Height at left · mm', m.height, 150),
+        num('hr', 'Height at right · mm', m.height, 150),
+        num('scribe', 'Side scribe allowance · mm', 15, 0, 200),
+      ),
+      (f) => {
+        const v = fields(f, ['wf', 'wc', 'hl', 'hr', 'scribe']),
+          minW = Math.min(v.wf, v.wc),
+          maxW = Math.max(v.wf, v.wc);
+        if (minW < v.scribe * 2 + 2 * m.thickness + 100) {
+          msg(ctx, 'Scribe allowance leaves too little cabinet width.');
+          return false;
+        }
+        record(() => {
+          m.width = maxW;
+          m.height = Math.min(v.hl, v.hr);
+          m.fillLeft = v.scribe;
+          m.fillRight = v.scribe + (maxW - minW);
+          m.niche = v;
+          m.endLeft = false;
+          m.endRight = false;
+        });
+      },
+    );
+  }
+  function setCutout(m) {
+    const unit = buildProject({ modules: [m] });
+    const top = unit.parts.find((p) => p.cutout) ?? unit.bought.find((p) => p.cutout);
+    if (!top) {
+      msg(ctx, 'Select a worktop material before setting a cutout.');
+      return;
+    }
+    const c = top.cutout;
+    formDialog(
+      'Worktop cutout',
+      grid(
+        num('x', 'From left · mm', c.x),
+        num('z', 'From back · mm', c.z),
+        num('width', 'Width · mm', c.width, 1),
+        num('depth', 'Depth · mm', c.depth, 1),
+      ),
+      (f) => {
+        const v = fields(f, ['x', 'z', 'width', 'depth']);
+        if (v.x + v.width > top.width || v.z + v.depth > top.height) {
+          msg(ctx, 'Cutout must fit within the surface.');
+          return false;
+        }
+        record(() => {
+          m.cutout = v;
+        });
+      },
+    );
+  }
+  function editColumn(m) {
+    const columns = Array.from({ length: m.sections }, (_, i) => [String(i), 'Column ' + (i + 1)]);
+    formDialog(
+      'Choose a column',
+      sel('col', 'Section', columns, '0'),
+      (f) => {
+        const ix = f.get('col'),
+          c = m.cells?.[ix] ?? m;
+        formDialog(
+          'Column ' + (Number(ix) + 1),
+          grid(
+            num('shelves', 'Shelves', c.shelves, 0, 30),
+            num('drawers', 'Drawers', c.drawers, 0, 20),
+            chk('rail', 'Hanging rail', c.rail),
+          ),
+          (ff) => {
+            record(() => {
+              m.cells ??= {};
+              m.cells[ix] = fields(ff, ['shelves', 'drawers'], ['rail']);
+            });
+          },
+        );
+      },
+      'Edit column',
+    );
+  }
+  function replaceBoard() {
+    if (!data.boards.length) return;
+    formDialog(
+      'Replace board',
+      grid(
+        sel(
+          'old',
+          'Current board',
+          data.boards.map((x) => x.material),
+          data.boards[0].material,
+        ),
+        fld('new', 'Replacement', '', 'text', 'list="ds-materials" required'),
+      ),
+      (f) => {
+        const old = f.get('old'),
+          v = f.get('new').trim();
+        if (!v) return false;
+        record(() => {
+          for (const { m: built, panels } of data.modules) {
+            const m = p.modules.find((x) => x.id === built.id);
+            for (const k of ['material', 'frontMaterial', 'backMaterial']) if (built[k] === old) m[k] = v;
+            m.partSettings ??= {};
+            for (const b of panels)
+              if (b.material === old) m.partSettings[b.key] = { ...m.partSettings[b.key], material: v };
+          }
+        });
+      },
+    );
+  }
+  function currentDocs() {
+    const q = (k) => el.querySelector('[name="' + k + '"]');
+    language = q('lang').value;
+    onlySelected = q('scope').checked;
+    onlyDrilled = q('drilled').checked;
+    groupDrill = q('group').checked;
+    edgeDrill = q('edges').checked;
+    p.docLanguage = language;
+    ctx.save();
+    if (!onlySelected) return data;
+    return {
+      ...data,
+      parts: data.parts.filter((p) => p.moduleId === selected || p.moduleIds?.includes(selected)),
+      modules: data.modules.filter((v) => v.m.id === selected),
+    };
+  }
+  function savePng(c, suffix) {
+    c.toBlob((b) => {
+      if (b) saveFile(p, suffix, b, 'image/png');
+      else msg(ctx, 'The browser could not create the image.');
+    }, 'image/png');
+  }
+  el.onclick = (e) => {
+    const target = e.target.closest('button');
+    if (!target || !el.contains(target)) return;
+    if (target.dataset.module) {
+      selected = target.dataset.module;
+      part = null;
+      inspector = 'Cabinet';
+      draw();
+      return;
+    }
+    if (target.dataset.hide) {
+      const id = target.dataset.hide;
+      modes.hidden = modes.hidden.includes(id) ? modes.hidden.filter((x) => x !== id) : [...modes.hidden, id];
+      draw();
+      return;
+    }
+    const action = target.dataset.d;
+    if (!action) return;
+    const m = active();
+    if (Object.hasOwn(modes, action) && action !== 'hidden') {
+      modes[action] = !modes[action];
+      target.setAttribute('aria-pressed', String(modes[action]));
+      view.change({ [action]: modes[action] });
+      note(action === 'measure' && modes.measure ? 'Choose two corners' : '');
+      return;
+    }
+    if (['Drawing', 'Materials', 'Documents'].includes(action)) {
+      page = action;
+      draw();
+      return;
+    }
+    if (['Cabinet', 'Parts'].includes(action)) {
+      inspector = action;
+      draw();
+      return;
+    }
+    try {
+      switch (action) {
+        case 'add':
+          return addDialog();
+        case 'undo':
+        case 'redo':
+          return travel(action);
+        case 'roomEdit':
+          return roomDialog();
+        case 'feature':
+          return roomFeature();
+        case 'roomPlan':
+          return plan();
+        case 'send':
+          ctx.onParts(toCutParts(data));
+          return;
+        case 'fit':
+          return view.reset();
+        case 'front':
+        case 'top':
+          Object.assign(view.cam, {
+            yaw: 0,
+            pitch: action === 'top' ? Math.PI / 2 : 0,
+            dx: 0,
+            dy: 0,
+            zoom: 1,
+          });
+          return view.paint();
+        case 'layers': {
+          const groups = [...new Set(data.modules.flatMap((v) => v.solids.map((s) => s.kind ?? 'case')))];
+          return formDialog(
+            'Visible layers',
+            groups.map((k) => chk(k, k, !modes.hiddenLayers.includes(k))).join(''),
+            (f) => {
+              modes.hiddenLayers = groups.filter((k) => !f.has(k));
+              view.change({ hiddenLayers: modes.hiddenLayers });
+            },
+            'Apply',
+          );
+        }
+        case 'photoExport': {
+          return formDialog(
+            'Export presentation',
+            grid(
+              sel('format', 'Format', ['Current frame', 'Landscape 4:3', 'Portrait 3:4'], 'Current frame'),
+              chk('brand', 'Include workshop letterhead and contact', true),
+              fld('note', 'Caption', p.name, 'text', 'maxlength="160"'),
+            ),
+            async (f) => {
+              const was = modes.photo;
+              view.change({ photo: true });
+              const src = view.image();
+              view.change({ photo: was });
+              const portrait = f.get('format') === 'Portrait 3:4',
+                landscape = f.get('format') === 'Landscape 4:3',
+                brand = f.has('brand'),
+                terms = state.terms ?? {};
+              const c = document.createElement('canvas');
+              c.width = portrait ? 2100 : landscape ? 2800 : src.width;
+              c.height = portrait ? 2800 : landscape ? 2100 : src.height;
+              const g = c.getContext('2d');
+              g.fillStyle = '#f3f1e9';
+              g.fillRect(0, 0, c.width, c.height);
+              const line = brand ? Math.round(c.height * 0.08) : 0,
+                cap = f.get('note').trim(),
+                footer = brand || cap ? Math.round(c.height * 0.075) : 0,
+                roomH = c.height - line - footer,
+                ratio = Math.min(c.width / src.width, roomH / src.height);
+              g.drawImage(
+                src,
+                (c.width - src.width * ratio) / 2,
+                line + (roomH - src.height * ratio) / 2,
+                src.width * ratio,
+                src.height * ratio,
+              );
+              g.fillStyle = '#fff';
+              g.fillRect(0, 0, c.width, line);
+              g.fillRect(0, c.height - footer, c.width, footer);
+              const margin = c.width * 0.035;
+              g.fillStyle = '#29483a';
+              g.textBaseline = 'middle';
+              g.font = '600 ' + Math.max(20, Math.round(line * 0.36)) + 'px sans-serif';
+              if (brand) {
+                g.fillText(terms.name || 'Cubbie3D', margin, line / 2, c.width * 0.73);
+                if (/^data:image\/(?:png|jpeg|webp);base64,[a-z\d+/=]+$/i.test(terms.logo ?? '')) {
+                  const logo = new Image();
+                  logo.src = terms.logo;
+                  try {
+                    await logo.decode();
+                    const scale = Math.min((c.width * 0.16) / logo.width, (line * 0.78) / logo.height);
+                    g.drawImage(
+                      logo,
+                      c.width - margin - logo.width * scale,
+                      (line - logo.height * scale) / 2,
+                      logo.width * scale,
+                      logo.height * scale,
+                    );
+                  } catch {
+                    /* A malformed saved logo does not prevent image export. */
+                  }
+                }
+              }
+              const contact = brand
+                ? [terms.address, terms.phone, terms.email].filter(Boolean).join(' · ')
+                : '';
+              g.font = '500 ' + Math.max(18, Math.round(footer * 0.27)) + 'px sans-serif';
+              g.fillText(cap, margin, c.height - footer * (contact ? 0.66 : 0.5), c.width - 2 * margin);
+              if (contact) {
+                g.font = Math.max(16, Math.round(footer * 0.21)) + 'px sans-serif';
+                g.fillText(contact, margin, c.height - footer * 0.28, c.width - 2 * margin);
+              }
+              savePng(c, 'presentation.png');
+            },
+            'Save PNG',
+          );
+        }
+        case 'copy':
+          return record(() => {
+            const v = { ...copy(m), id: uid(), x: nextX(), name: m.name + ' copy' };
+            p.modules.push(v);
+            selected = v.id;
+          });
+        case 'delete':
+          return record(() => {
+            p.modules = p.modules.filter((x) => x.id !== selected);
+            selected = p.modules[0]?.id;
+            part = null;
+          });
+        case 'rotate':
+          return record(() => {
+            m.angle = (Number(m.angle || 0) + 90) % 360;
+          });
+        case 'snap':
+          return record(() => {
+            const others = data.modules.filter((x) => x.m.id !== selected);
+            if (!others.length) {
+              m.x = 0;
+              m.z = 0;
+              return;
+            }
+            const near = others.sort(
+              (a, b) => Math.hypot(a.m.x - m.x, a.m.z - m.z) - Math.hypot(b.m.x - m.x, b.m.z - m.z),
+            )[0].m;
+            const a = footprint(near);
+            m.x = near.x + a.width;
+            m.z = near.z;
+          });
+        case 'editpart':
+          return editPanel(m);
+        case 'niche':
+          return setNiche(m);
+        case 'cell':
+          return editColumn(m);
+        case 'cutout':
+          return setCutout(m);
+        case 'preset':
+          return formDialog(
+            'Save cabinet preset',
+            fld('label', 'Preset name', m.name, 'text', 'required maxlength="100"'),
+            (f) => {
+              state.cabinetPresets.push({ id: uid(), name: f.get('label').trim(), module: copy(m) });
+              ctx.save();
+              msg(ctx, 'Preset saved to this workspace');
+            },
+            'Save preset',
+          );
+        case 'swap':
+          return replaceBoard();
+        case 'drill': {
+          const d = currentDocs();
+          return printSheet(
+            'Drilling cards',
+            drillingHtml(p, d, { lang: language, group: groupDrill, onlyDrilled, includeEdge: edgeDrill }),
+            language,
+          );
+        }
+        case 'stone': {
+          language = el.querySelector('[name="lang"]').value;
+          return printSheet('Stone order', stoneHtml(p, data, language), language);
+        }
+        case 'svg':
+        case 'dxf': {
+          const id = el.querySelector('[name="router"]').value,
+            b = data.parts.find((x) => x.id === id),
+            input = el.querySelector('[name="strip"]');
+          if (!input.reportValidity()) return;
+          saveFile(
+            p,
+            'router-' + b.key + '.' + action,
+            routerFile(b, action, Number(input.value)),
+            action === 'svg' ? 'image/svg+xml' : 'application/dxf',
+          );
+          return;
+        }
+        case 'elevation':
+        case 'elevationpng': {
+          const a = Number(el.querySelector('[name="wall"]').value),
+            s = elevationSvg(p, data, a, el.querySelector('[name="annotation"]').value);
+          if (action === 'elevation') return saveFile(p, 'elevation-' + a + '.svg', s, 'image/svg+xml');
+          const image = new Image();
+          const url = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' }));
+          image.onload = () => {
+            const c = document.createElement('canvas');
+            const dim = new DOMParser()
+              .parseFromString(s, 'image/svg+xml')
+              .documentElement.getAttribute('viewBox')
+              .split(' ')
+              .map(Number);
+            const sf = 2400 / Math.max(dim[2], dim[3]);
+            c.width = Math.round(dim[2] * sf);
+            c.height = Math.round(dim[3] * sf);
+            c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+            URL.revokeObjectURL(url);
+            savePng(c, 'elevation-' + a + '.png');
+          };
+          image.onerror = () => {
+            URL.revokeObjectURL(url);
+            msg(ctx, 'The browser could not render the elevation.');
+          };
+          image.src = url;
+          return;
+        }
+      }
+    } catch (error) {
+      msg(ctx, error.message);
+    }
+  };
+  const shortcut = (e) => {
+    if (!el.isConnected) {
+      window.removeEventListener('keydown', shortcut);
+      return;
+    }
+    if (
+      !document.querySelector('dialog[open]') &&
+      (e.ctrlKey || e.metaKey) &&
+      e.key.toLowerCase() === 'z' &&
+      !/input|textarea|select/i.test(e.target.tagName)
+    ) {
+      e.preventDefault();
+      travel(e.shiftKey ? 'redo' : 'undo');
+    }
+  };
+  window.addEventListener('keydown', shortcut);
+  draw();
+  return () => {
+    view?.dispose();
+    el.onclick = null;
+    window.removeEventListener('keydown', shortcut);
+  };
+}
