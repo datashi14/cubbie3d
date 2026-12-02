@@ -465,3 +465,62 @@ export async function verifyRoomLayouts(browser, url) {
     await page.close();
   }
 }
+
+export async function verifyDoorReadyBase(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  try {
+    const dialog = page.locator('dialog[open]');
+    const project = () =>
+      page.evaluate(() => {
+        const ws = JSON.parse(localStorage.getItem('cubbie3d.workspace.v1'));
+        return ws.projects.find((p) => p.id === ws.activeId);
+      });
+    await page.goto(url);
+    await page.locator('#new-project').click();
+    await dialog.locator('[name=name]').fill('Open pull-out base');
+    await dialog.locator('[name=layout]').selectOption('openPulloutBase');
+    await dialog.locator('[type=submit]').click();
+    const cabinet = (await project()).modules[0];
+    assert.deepEqual([cabinet.doorsDeferred, cabinet.drawers, cabinet.doors], [true, 2, 2]);
+    await page.getByRole('button', { name: 'Extend interior drawers' }).click();
+    const canvas = page.locator('canvas').first();
+    const image = await canvas.evaluate((c) => c.toDataURL());
+    const output = process.env.CUBBIE_DOOR_READY_OUTPUT;
+    if (output) await canvas.screenshot({ path: output + '/open-pullout-base.png' });
+    await page.getByRole('button', { name: 'Open fronts', exact: true }).click();
+    await page.getByText('Doors and drawers', { exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Leave doors off for now' }).uncheck();
+    await page.getByText('Live preview · Apply changes to save').waitFor();
+    assert.notEqual(await canvas.evaluate((c) => c.toDataURL()), image);
+    if (output) await canvas.screenshot({ path: output + '/pullout-base-with-doors.png' });
+    await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
+    await page.locator('[data-nav=review]').click();
+    await page.getByText(/2 missing.*design rows/).waitFor();
+    await page.locator('[data-review=update]').click();
+    await page.getByRole('heading', { name: 'Cut planner', exact: true }).waitFor();
+    assert.equal((await project()).parts.filter((row) => /\/ Door [12]$/.test(row.name)).length, 2);
+    await page.locator('[data-nav=designer]').click();
+    await page.getByText('Doors and drawers', { exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Leave doors off for now' }).check();
+    await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
+    await page.locator('[data-nav=review]').click();
+    await page.getByText(/2 obsolete.*design rows/).waitFor();
+    await page.locator('[data-review=update]').click();
+    await page.getByRole('heading', { name: 'Cut planner', exact: true }).waitFor();
+    assert.equal((await project()).parts.filter((row) => /\/ Door [12]$/.test(row.name)).length, 0);
+    if (output) {
+      await page.locator('[data-nav=projects]').click();
+      await page
+        .locator('.op-card')
+        .filter({ hasText: 'Open pull-out base' })
+        .locator('[data-action=project-menu]')
+        .click();
+      const download = page.waitForEvent('download');
+      await dialog.locator('[data-action=export]').click();
+      await (await download).saveAs(output + '/Open pull-out base.json');
+    }
+    console.log('PASS open pull-out base, live door preview, and phase-specific cut list');
+  } finally {
+    await page.close();
+  }
+}

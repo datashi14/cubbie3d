@@ -90,3 +90,7 @@ A bed, sofa or armchair in **Catalog → Room furniture** is a movable reference
 Use the **+** and **−** beside the drawer count in **Doors and drawers** and the shelf count in **Interior and joinery**. The counts apply per column. Use **Configure a column** for a different count in one column. **Drawers behind doors** puts pull-outs inside a cabinet with hinged doors. Use **Extend interior drawers** to see the installed trays.
 
 **Door design** switches between Slab and Shaker. Enter the Shaker border width and recess depth to preview the face and include the dimensions in the shop notes. The cut list specifies a door blank for each leaf. Plan the recess machining or order the finished doors separately.
+
+## Install doors later
+
+Choose **Open pull-out base · doors later** to start with two exposed trays and mounting panels set back for future hinged doors. **Doors and drawers → Leave doors off for now** also works on the tall pantry. Keep the planned leaf count and use **Drawers behind doors** on other cabinets to place the trays inside the future fronts. Clear **Leave doors off for now** to preview the fitted doors, then apply the change and refresh the cut list only when you want to include doors in the job. While deferred, the list excludes the door blanks, hinges, and pantry door racks. Select hinges whose open position clears the slide path for the applicable overlay and fillers.

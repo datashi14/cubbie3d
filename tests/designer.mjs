@@ -394,3 +394,31 @@ test('an ordinary cabinet can use adjustable Shaker door blanks and concealed dr
     0,
   );
 });
+
+test('door-ready cabinet keeps the same trays and mounting positions when doors are added later', () => {
+  for (const type of ['openPulloutBase', 'larderStorage']) {
+    const m = item(type, { x: 150, doorsDeferred: true });
+    const now = buildModule(m);
+    const later = buildModule({ ...m, doorsDeferred: false });
+    assert.equal(now.solids.filter((s) => s.motion?.hinge !== undefined).length, 0);
+    assert.equal(now.hardware.filter((h) => h.sku.startsWith('HINGE')).length, 0);
+    assert.ok(now.panels.find((p) => p.key === 'l').ops.some((o) => o.kind === 'Future doors'));
+    assert.ok(!now.panels.some((p) => p.holes.some((h) => h.kind === 'Hinge plate')));
+    assert.equal(later.panels.filter((p) => p.key.startsWith('door')).length, 2);
+    const trayParts = (model) =>
+      model.solids
+        .filter((s) => s.motion?.pantryDrawer || s.panelId?.includes('pantry-mount'))
+        .map((s) => [s.panelId, s.x, s.y, s.z, s.w, s.h, s.d]);
+    assert.ok(trayParts(now).length > 5);
+    assert.deepEqual(trayParts(now), trayParts(later));
+    const cases = (model) =>
+      model.panels
+        .filter((p) => !p.key.startsWith('door') && !p.key.startsWith('rack-'))
+        .map((p) => [p.key, p.width, p.height, p.thickness]);
+    assert.deepEqual(cases(now), cases(later));
+    assert.deepEqual(
+      now.hardware.filter((h) => h.sku.startsWith('RUN')),
+      later.hardware.filter((h) => h.sku.startsWith('RUN')),
+    );
+  }
+});

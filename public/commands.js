@@ -46,6 +46,7 @@ const moduleFields = {
   doorBorder: number(12, 150),
   doorRecess: number(1, 20),
   drawersBehindDoors: flag,
+  doorsDeferred: flag,
   name: string(),
   width: dim,
   height: dim,

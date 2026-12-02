@@ -22,6 +22,7 @@ export const presets = {
   diningChair: ['Dining chair', 450, 850, 480, 0, 0, 0],
   bench: ['Entry bench', 1100, 450, 400, 0, 0, 0],
   base: ['Base cabinet', 600, 870, 560, 1, 0, 1],
+  openPulloutBase: ['Open pull-out base · doors later', 762, 870, 609.6, 2, 2, 0],
   drawers: ['Drawer bank', 600, 870, 560, 0, 3, 0],
   sink: ['Sink base', 800, 870, 560, 2, 0, 0],
   oven: ['Oven base', 600, 870, 580, 0, 0, 0],
@@ -50,6 +51,7 @@ export function makeModule(type = 'base', values = {}) {
   const hanging = ['wall', 'hood', 'openUpper', 'tv'].includes(type);
   const kitchen = [
     'base',
+    'openPulloutBase',
     'blindBase',
     'doubleBase',
     'drawers',
@@ -125,6 +127,9 @@ export function makeModule(type = 'base', values = {}) {
           color: { bedReference: '#ad947c', sofaReference: '#829585', armchairReference: '#b28e72' }[type],
           back: 'none',
         }
+      : {}),
+    ...(type === 'openPulloutBase'
+      ? { thickness: 19.05, backThickness: 6.35, doorsDeferred: true, drawersBehindDoors: true }
       : {}),
     ...(type === 'larderStorage'
       ? {
@@ -418,7 +423,14 @@ export function buildModule(input) {
   const drawerZone =
     internalDrawers && anyDrawers
       ? clamp(
-          storagePantry ? Number(m.pantryDrawerZone) || 660 : (boxH - 2 * t) * 0.48,
+          storagePantry
+            ? Number(m.pantryDrawerZone) || 660
+            : (boxH - 2 * t) *
+                (m.type === 'openPulloutBase' &&
+                !m.shelves &&
+                !Object.values(m.cells ?? {}).some((cell) => cell?.shelves > 0)
+                  ? 0.96
+                  : 0.48),
           0,
           Math.max(0, boxH - 2 * t),
         )
@@ -838,13 +850,20 @@ export function buildModule(input) {
         }
       }
     }
+    if (m.doorsDeferred && internalDrawers && m.doors > 0 && anyDrawers) {
+      for (const side of sides.filter(Boolean))
+        side.ops.push({
+          kind: 'Future doors',
+          note: 'Keep the drawer mounting panels set back from the front. Check that the chosen hinge and overlay allow the tray to extend with the door open.',
+        });
+    }
     if ((storagePantry || m.type === 'drawerPantry') && m.drawers > 0)
       addWarn('Secure this cabinet to the wall and verify slide travel and load rating before use');
     if (m.pullout) addHardware('PULL-OUT', 'Pull-out pantry insert', 1);
   }
   const insert = m.inset ? t : 0;
   const blind = m.type === 'blindBase';
-  const count = clamp(Math.floor(m.doors), 0, blind ? 1 : 8);
+  const count = m.doorsDeferred ? 0 : clamp(Math.floor(m.doors), 0, blind ? 1 : 8);
   // The fixed panel is on the side opposite the access-door hinge.
   const blindWidth = blind ? clamp(Number(m.blindWidth) || 620, t, boxW - 2 * insert - 3 * g - t) : 0;
   if (blind) {
@@ -1165,7 +1184,7 @@ export function buildModule(input) {
       board('upper' + k, 'Top box side ' + k, 'zy', x, H, 0, t, m.topBox, D);
     board('uppercap', 'Top box cap', 'xz', left + t, H + m.topBox - t, 0, inside, t, D);
   }
-  if (m.handle === 'gola') {
+  if (m.handle === 'gola' && (!m.doorsDeferred || (m.drawers > 0 && !internalDrawers))) {
     const code = m.type === 'larder' ? 'V' : m.drawers > 1 ? 'C' : 'L';
     addHardware('GOLA-' + code, 'Gola ' + code + ' rail, ' + boxW + ' mm', 1);
     addHardware('GOLA-BR', 'Profile bracket', 2);
@@ -1201,8 +1220,12 @@ export function buildModule(input) {
       });
     }
   }
-  if (m.doors && m.drawers && !internalDrawers)
-    addWarn('Door leaves cover the drawer fronts. Verify access or remove a front set.');
+  if (m.doors && anyDrawers && !internalDrawers)
+    addWarn(
+      m.doorsDeferred
+        ? 'Future doors will cover the drawers. Enable drawers behind doors to reserve clearance.'
+        : 'Door leaves cover the drawer fronts. Verify access or remove a front set.',
+    );
   for (const [i, part] of storageChecks.entries()) {
     if (part.y < part.min - fitEpsilon || part.y + part.height > part.max + fitEpsilon)
       addWarn(part.name + ' extends outside its storage zone');

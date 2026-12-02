@@ -262,7 +262,7 @@ export function createView(canvas, data, options = {}) {
           const width = Math.hypot(...next.map((value, k) => value - origin[k]));
           const height = Math.hypot(...opposite.map((value, k) => value - origin[k]));
           const tiles =
-            m.type === 'larderStorage' && (width > 150 || height > 150)
+            (m.type === 'larderStorage' || m.drawersBehindDoors) && (width > 150 || height > 150)
               ? faceTiles(ps, width, height)
               : [{ ps }];
           for (const tile of tiles)

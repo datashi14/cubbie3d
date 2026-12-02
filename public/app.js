@@ -108,6 +108,7 @@ function chooseProject() {
     ['', 'Blank drawing'],
     ...Object.entries(roomTemplates).map(([key, { label }]) => ['room:' + key, label]),
     ['base', 'Base cabinet'],
+    ['openPulloutBase', 'Open pull-out base · doors later'],
     ['wall', 'Upper cabinet'],
     ['larderStorage', 'Tall pantry with door racks'],
     ['drawerPantry', 'Tall pantry with pull-out drawers'],

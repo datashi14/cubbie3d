@@ -739,7 +739,14 @@ export function mountDesigner(el, ctx) {
       section(
         'Doors and drawers',
         grid(
-          num('doors', 'Door leaves', m.doors, 0, m.type === 'blindBase' ? 1 : 8),
+          num(
+            'doors',
+            m.doorsDeferred ? 'Future door leaves' : 'Door leaves',
+            m.doors,
+            0,
+            m.type === 'blindBase' ? 1 : 8,
+          ),
+          chk('doorsDeferred', 'Leave doors off for now', m.doorsDeferred),
           m.type === 'blindBase'
             ? num('blindWidth', 'Blind section width · mm', m.blindWidth, m.thickness)
             : '',
@@ -764,19 +771,22 @@ export function mountDesigner(el, ctx) {
       ) +
       section(
         'Door design',
-        grid(
-          sel(
-            'doorStyle',
-            'Door style',
-            [
-              ['slab', 'Slab'],
-              ['shaker', 'Shaker'],
-            ],
-            m.doorStyle ?? m.pantryFrontStyle ?? 'slab',
+        (m.doorsDeferred
+          ? '<p>Door settings are saved for later. Clear “Leave doors off for now” to preview the fitted doors and add them to the cut list.</p>'
+          : '') +
+          grid(
+            sel(
+              'doorStyle',
+              'Door style',
+              [
+                ['slab', 'Slab'],
+                ['shaker', 'Shaker'],
+              ],
+              m.doorStyle ?? m.pantryFrontStyle ?? 'slab',
+            ),
+            num('doorBorder', 'Shaker border width · mm', m.doorBorder ?? 54, 12, 150),
+            num('doorRecess', 'Shaker recess depth · mm', m.doorRecess ?? 4, 1, 20),
           ),
-          num('doorBorder', 'Shaker border width · mm', m.doorBorder ?? 54, 12, 150),
-          num('doorRecess', 'Shaker recess depth · mm', m.doorRecess ?? 4, 1, 20),
-        ),
       ) +
       section(
         'Interior and joinery',
