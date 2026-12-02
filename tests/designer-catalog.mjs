@@ -3,6 +3,8 @@ import { alignmentChanges } from '../public/designer/arrange.js';
 import assert from 'node:assert/strict';
 import {
   assemblyTypes,
+  roomTemplates,
+  createRoomLayout,
   catalogGroups,
   catalogName,
   instantiateAssembly,
@@ -169,4 +171,23 @@ test('aligning rotated footprints holds the reference, elevations and unselected
   assert.deepEqual(modules, initial);
   assert.throws(() => alignmentChanges(modules, 'anchor', ['anchor'], 'back'));
   assert.throws(() => alignmentChanges(modules, 'anchor', ['missing'], 'front'));
+});
+
+test('whole room templates fit their example envelope and separate reference furniture from shop parts', () => {
+  for (const key of Object.keys(roomTemplates)) {
+    const { room, modules } = createRoomLayout(key);
+    assert.ok(room.showEnvelope && room.features.some((f) => f.kind === 'Door'));
+    const design = buildProject({ room, modules });
+    assert.deepEqual(design.warnings, [], key);
+    assert.ok(design.parts.length);
+    const references = design.modules.filter(({ m }) => m.type.endsWith('Reference'));
+    for (const reference of references) {
+      assert.ok(reference.solids.length > 1);
+      assert.equal(reference.panels.length, 0);
+      assert.equal(reference.hardware.length, 0);
+    }
+  }
+  const { room, modules } = createRoomLayout('bedroom', { width: 4500, depth: 4000, height: 2350 });
+  assert.deepEqual([room.width, room.depth, room.height], [4500, 4000, 2350]);
+  assert.equal(modules.find((m) => m.type === 'bedReference').x, 1450);
 });

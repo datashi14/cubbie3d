@@ -366,3 +366,31 @@ test('individual pantry dimensions drive shelf cuts, rack geometry and drawer fa
   assert.equal(solids.find((s) => s.panelId === m.id + ':df0-0').y, 130);
   assert.ok(warnings.some((w) => w.text.includes('overlaps another item')));
 });
+
+test('an ordinary cabinet can use adjustable Shaker door blanks and concealed drawers', () => {
+  const cabinet = item('doubleBase', {
+    drawers: 1,
+    drawersBehindDoors: true,
+    doorStyle: 'shaker',
+    doorBorder: 52,
+    doorRecess: 3,
+  });
+  const model = buildModule(cabinet);
+  const doors = model.panels.filter((p) => p.key.startsWith('door'));
+  assert.equal(doors.length, 2);
+  for (const door of doors) {
+    assert.equal(door.recessedFace.border, 52);
+    assert.equal(door.recessedFace.depth, 3);
+    assert.match(door.ops.find((op) => op.kind === 'Recessed front').note, /52 mm border/);
+  }
+  assert.equal(model.solids.filter((s) => s.decorative).length, 8);
+  assert.equal(model.solids.filter((s) => s.motion?.pantryDrawer && s.kind === 'front').length, 1);
+  assert.ok(model.panels.some((p) => p.key === 'db0-0'));
+  assert.ok(!model.warnings.some((w) => w.text.includes('cover the drawer fronts')));
+  assert.equal(
+    buildModule({ ...cabinet, doorStyle: 'slab', drawers: 0, shelves: 0 }).solids.filter(
+      (s) => s.decorative || s.kind === 'shelf' || s.motion?.pantryDrawer,
+    ).length,
+    0,
+  );
+});

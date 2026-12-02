@@ -67,4 +67,5 @@ export function formDialog(title, html, submit, label = 'Save changes') {
     if (data && submit(data) !== false) d.close();
   };
   d.showModal();
+  return d;
 }

@@ -1,5 +1,5 @@
-import { getUnits, setUnits } from './units.js';
-import { assemblyTypes, modulesForItem } from './designer/catalog.js';
+import { getUnits, setUnits, lengthInput } from './units.js';
+import { assemblyTypes, modulesForItem, roomTemplates, createRoomLayout } from './designer/catalog.js';
 import { icon, esc, uid, formDialog } from './ui.js';
 import { optimize, defaultSettings } from './optimizer.js';
 import { copyProject } from './ops-backup.js';
@@ -106,6 +106,7 @@ function chooseProject() {
   const arrangements = state.assemblyPresets || [];
   const layouts = [
     ['', 'Blank drawing'],
+    ...Object.entries(roomTemplates).map(([key, { label }]) => ['room:' + key, label]),
     ['base', 'Base cabinet'],
     ['wall', 'Upper cabinet'],
     ['larderStorage', 'Tall pantry with door racks'],
@@ -123,7 +124,24 @@ function chooseProject() {
     '<label>Project name<input name="name" required maxlength="100" placeholder="Kitchen renovation" autofocus></label>' +
       '<label>Starting layout<select name="layout">' +
       layouts.map(([key, name]) => '<option value="' + esc(key) + '">' + esc(name) + '</option>').join('') +
-      '</select></label>',
+      '</select></label><details><summary>Room dimensions (' +
+      getUnits() +
+      ')</summary>' +
+      ['Width', 'Depth', 'Ceiling height']
+        .map(
+          (label, i) =>
+            '<label>' +
+            label +
+            lengthInput(['roomWidth', 'roomDepth', 'roomHeight'][i], '', {
+              required: false,
+              min: 900,
+              max: 12000,
+              placeholder: 'Use layout size',
+            }) +
+            '</label>',
+        )
+        .join('') +
+      '</details>',
     (f) => {
       const name = f.get('name').trim();
       if (!name) {
@@ -136,12 +154,24 @@ function chooseProject() {
       }
       const p = blank(name),
         layout = f.get('layout');
+      const dimensions = {};
+      for (const [key, field] of [
+        ['width', 'roomWidth'],
+        ['depth', 'roomDepth'],
+        ['height', 'roomHeight'],
+      ])
+        if (f.get(field)) dimensions[key] = Number(f.get(field));
+      if (layout.startsWith('room:')) Object.assign(p, createRoomLayout(layout.slice(5), dimensions));
+      else Object.assign(p.room, dimensions);
+      p.room.upperHeight = Math.min(p.room.upperHeight, p.room.height);
+      p.room.wallHeight = Math.min(p.room.wallHeight, p.room.upperHeight - 150);
       if (layout) {
-        p.modules = modulesForItem(layout, {
-          room: p.room,
-          savedModules: personal,
-          savedAssemblies: arrangements,
-        });
+        if (!layout.startsWith('room:'))
+          p.modules = modulesForItem(layout, {
+            room: p.room,
+            savedModules: personal,
+            savedAssemblies: arrangements,
+          });
         if (getUnits() === 'in' && !layout.includes('custom:'))
           p.modules.forEach((m) => (m.cutPrecision = 'exact'));
         const generated = toCutParts(buildProject(p));

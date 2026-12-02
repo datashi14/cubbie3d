@@ -5,6 +5,8 @@ import { drawerKits } from './drawer-kits.js';
 import { createView } from './view.js';
 import { assemblyTypes, catalogName, modulesForItem, placeInRoom } from './catalog.js';
 import { designCatalog } from './catalog-ui.js';
+import { referenceTypes } from './references.js';
+import { attachFloorPlan } from './floor-plan.js';
 import { alignModes, alignmentChanges } from './arrange.js';
 import { furnitureTypes, frameError } from './furniture.js';
 import { materialLibrary } from '../materials-model.js';
@@ -73,6 +75,19 @@ const num = (k, label, v, min = 0, max = 12000) =>
       lengthInput(k, v, { min, max }) +
       '</label>'
     : fld(k, label, v, 'number', 'required step="1" min="' + min + '" max="' + max + '"');
+const quantity = (name, label, value, max) =>
+  '<div class="ds-quantity">' +
+  num(name, label, value, 0, max) +
+  '<button type="button" data-quantity="' +
+  name +
+  '" data-step="-1" aria-label="Remove ' +
+  (name === 'shelves' ? 'a shelf' : 'a drawer') +
+  '">−</button>' +
+  '<button type="button" data-quantity="' +
+  name +
+  '" data-step="1" aria-label="Add ' +
+  (name === 'shelves' ? 'a shelf' : 'a drawer') +
+  '">+</button></div>';
 const sel = (k, label, items, current) =>
   '<label class="ds-field">' +
   esc(label) +
@@ -208,7 +223,7 @@ export function mountDesigner(el, ctx) {
     byBoard: false,
     dims: false,
     sag: false,
-    room: false,
+    room: Boolean(p.room.showEnvelope),
     measure: false,
     photo: false,
     move: false,
@@ -591,6 +606,33 @@ export function mountDesigner(el, ctx) {
   }
   function props(model) {
     const m = model.m;
+    if (Object.hasOwn(referenceTypes, m.type)) {
+      return (
+        '<form id="ds-props">' +
+        '<p>Room reference. Dimensions and position are used for layout and clearance checks.</p>' +
+        section(
+          'Furniture size',
+          grid(
+            fld('name', 'Name', m.name, 'text', 'required maxlength="100"'),
+            num('width', 'Width · mm', m.width, 100),
+            num('height', 'Height · mm', m.height, 100),
+            num('depth', 'Depth · mm', m.depth, 100),
+            fld('color', 'Color', m.color, 'color'),
+          ),
+          true,
+        ) +
+        section(
+          'Position',
+          grid(
+            num('x', 'X · mm', m.x, -12000),
+            num('z', 'Z · mm', m.z, -12000),
+            num('y', 'Elevation · mm', m.y),
+          ),
+        ) +
+        '<p class="ds-draft-status" role="status"></p><button type="submit" class="primary">Apply changes</button></form>' +
+        btn('preset', 'Save as preset')
+      );
+    }
     if (m.type === 'custom') {
       return (
         '<form id="ds-props">' +
@@ -707,7 +749,7 @@ export function mountDesigner(el, ctx) {
           num('pullSpacing', 'Pull fixing centres · mm', m.pullSpacing, 16, 600),
           num('gap', 'Front gap · mm', m.gap, 1, 20),
           chk('inset', 'Inset fronts', m.inset),
-          num('drawers', 'Drawers per column', m.drawers, 0, 20),
+          quantity('drawers', 'Drawers per column', m.drawers, 20),
           sel(
             'runner',
             'Runner system',
@@ -715,30 +757,38 @@ export function mountDesigner(el, ctx) {
             m.runner,
           ),
           chk('innerDrawer', 'Purchased inner drawer', m.innerDrawer),
+          m.type === 'larderStorage'
+            ? ''
+            : chk('drawersBehindDoors', 'Drawers behind doors', m.drawersBehindDoors),
+        ),
+      ) +
+      section(
+        'Door design',
+        grid(
+          sel(
+            'doorStyle',
+            'Door style',
+            [
+              ['slab', 'Slab'],
+              ['shaker', 'Shaker'],
+            ],
+            m.doorStyle ?? m.pantryFrontStyle ?? 'slab',
+          ),
+          num('doorBorder', 'Shaker border width · mm', m.doorBorder ?? 54, 12, 150),
+          num('doorRecess', 'Shaker recess depth · mm', m.doorRecess ?? 4, 1, 20),
         ),
       ) +
       section(
         'Interior and joinery',
         grid(
           num('sections', 'Columns', m.sections, 1, 8),
-          num('shelves', 'Shelves per column', m.shelves, 0, 30),
+          quantity('shelves', 'Shelves per column', m.shelves, 30),
           m.type === 'larderStorage'
             ? num('pantryDrawerZone', 'Lower drawer zone · mm', m.pantryDrawerZone, 200, 2000)
             : '',
           m.type === 'larderStorage' ? num('pantryRackCount', 'Racks per door', m.pantryRackCount, 0, 8) : '',
           m.type === 'larderStorage'
             ? num('pantryRackDepth', 'Door rack depth · mm', m.pantryRackDepth, 25, 160)
-            : '',
-          m.type === 'larderStorage'
-            ? sel(
-                'pantryFrontStyle',
-                'Door style',
-                [
-                  ['shaker', 'Shaker'],
-                  ['slab', 'Slab'],
-                ],
-                m.pantryFrontStyle,
-              )
             : '',
           chk('adjustable', 'Shelves on pins', m.adjustable),
           chk('rail', 'Hanging rail', m.rail),
@@ -819,7 +869,10 @@ export function mountDesigner(el, ctx) {
   }
   function partsPanel(model) {
     const current = model.panels.find((x) => x.id === part) ?? model.panels[0];
-    if (!current) return '<p>This opening uses purchased fittings.</p>';
+    if (!current)
+      return Object.hasOwn(referenceTypes, model.m.type)
+        ? '<p>Room reference furniture has no cut-list parts.</p>'
+        : '<p>This opening uses purchased fittings.</p>';
     return (
       '<label class="ds-field">Selected part<select id="ds-part">' +
       model.panels.map((p) => option(p.id, p.label, current.id)).join('') +
@@ -999,8 +1052,14 @@ export function mountDesigner(el, ctx) {
           ),
         )
         .join('') +
-      (p.modules.some((m) => m.type === 'larderStorage')
-        ? toggle('pantryDrawers', 'Extend pantry drawers', modes.open && modes.pantryDrawers)
+      (p.modules.some((m) => m.type === 'larderStorage' || m.drawersBehindDoors)
+        ? toggle(
+            'pantryDrawers',
+            p.modules.some((m) => m.type === 'larderStorage')
+              ? 'Extend pantry drawers'
+              : 'Extend interior drawers',
+            modes.open && modes.pantryDrawers,
+          )
         : '') +
       btn('layers', 'Layers', 'layers') +
       btn('photoExport', 'Save PNG', 'download') +
@@ -1179,7 +1238,7 @@ export function mountDesigner(el, ctx) {
   function plan() {
     const r = data.room,
       drawSvg =
-        '<svg viewBox="-40 -40 ' +
+        '<svg data-floor-plan viewBox="-40 -40 ' +
         (r.width + 80) +
         ' ' +
         (r.depth + 80) +
@@ -1189,26 +1248,30 @@ export function mountDesigner(el, ctx) {
         r.depth +
         '" fill="#f4f3e9" stroke="#526951" stroke-width="16"/>' +
         data.modules
+          .slice()
+          .sort((a, b) => a.m.y - b.m.y)
           .map(({ m }) => {
             const a = footprint(m);
             return (
-              '<rect x="' +
+              '<g tabindex="0" role="group" data-floor-item="' +
+              esc(m.id) +
+              '" aria-label="' +
+              esc(m.name) +
+              '" transform="translate(' +
               a.x +
-              '" y="' +
+              ' ' +
               a.z +
-              '" width="' +
+              ')"><rect width="' +
               a.width +
               '" height="' +
               a.depth +
               '" fill="' +
               esc(m.color) +
-              '" stroke="#697659" stroke-width="6"/><text x="' +
-              (a.x + 15) +
-              '" y="' +
-              (a.z + 100) +
-              '" font-size="70">' +
+              '" fill-opacity="' +
+              (m.y > 100 ? '0.65' : '1') +
+              '" stroke="#526950" stroke-width="7"/><text x="15" y="85" font-size="66">' +
               esc(m.name) +
-              '</text>'
+              '</text></g>'
             );
           })
           .join('') +
@@ -1231,9 +1294,10 @@ export function mountDesigner(el, ctx) {
           })
           .join('') +
         '</svg>';
-    formDialog(
+    const dialog = formDialog(
       'Floor plan',
-      drawSvg +
+      '<p>Drag items to move them. Use the arrow keys when an item has focus.</p>' +
+        drawSvg +
         '<p>' +
         formatLength(r.width) +
         ' × ' +
@@ -1251,14 +1315,22 @@ export function mountDesigner(el, ctx) {
           )
           .join(''),
       (f) => {
-        if ([...f.keys()].length)
+        if (pending.size || [...f.keys()].length)
           record(() => {
+            for (const m of p.modules) if (pending.has(m.id)) Object.assign(m, pending.get(m.id));
             p.room.features = p.room.features.filter((x) => !f.has('remove-' + x.id));
           });
       },
-      'Done',
+      'Apply layout',
+    );
+    dialog.classList.add('ds-floor-dialog');
+    const pending = attachFloorPlan(
+      dialog,
+      data.modules.map(({ m }) => m),
+      r,
     );
   }
+
   function setNiche(m) {
     formDialog(
       'Fit to measured niche',
@@ -1402,6 +1474,17 @@ export function mountDesigner(el, ctx) {
   el.onclick = (e) => {
     const target = e.target.closest('button');
     if (!target || !el.contains(target)) return;
+    if (target.dataset.quantity) {
+      const input = target.form.elements.namedItem(target.dataset.quantity);
+      const delta = Number(target.dataset.step);
+      const value = Math.min(
+        Number(input.max),
+        Math.max(Number(input.min), Number(input.value || 0) + delta),
+      );
+      input.value = String(value);
+      queuePreview(target.form);
+      return;
+    }
     if (target.dataset.catalogPage) {
       gallery.turn(Number(target.dataset.catalogPage));
       draw();
@@ -1439,7 +1522,7 @@ export function mountDesigner(el, ctx) {
     const m = active();
     if (
       action === 'pantryDrawers' ||
-      (action === 'open' && p.modules.some((m) => m.type === 'larderStorage'))
+      (action === 'open' && p.modules.some((m) => m.type === 'larderStorage' || m.drawersBehindDoors))
     ) {
       if (action === 'pantryDrawers') {
         modes.pantryDrawers = !modes.pantryDrawers || !modes.open;

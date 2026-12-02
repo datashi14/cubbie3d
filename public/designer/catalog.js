@@ -8,6 +8,86 @@ export const assemblyTypes = {
   diningSet: 'Dining table & four chairs',
 };
 
+export const roomTemplates = {
+  kitchen: {
+    label: 'Kitchen room',
+    width: 4200,
+    depth: 3300,
+    layout: 'lKitchen',
+    features: [
+      ['Window', 'back', 2790, 1200, 900, 1050],
+      ['Door', 'front', 3000, 860, 2050, 0],
+    ],
+  },
+  closet: {
+    label: 'Walk-in closet room',
+    width: 2600,
+    depth: 2600,
+    layout: 'walkInU',
+    features: [['Door', 'front', 870, 860, 2050, 0]],
+  },
+  bedroom: {
+    label: 'Bedroom',
+    width: 4200,
+    depth: 3700,
+    features: [
+      ['Window', 'right', 850, 1400, 1100, 900],
+      ['Door', 'front', 250, 860, 2050, 0],
+    ],
+  },
+  lounge: {
+    label: 'Lounge room',
+    width: 4800,
+    depth: 4100,
+    features: [
+      ['Window', 'left', 750, 1700, 1100, 850],
+      ['Door', 'front', 3700, 860, 2050, 0],
+    ],
+  },
+};
+
+export function createRoomLayout(key, dimensions = {}) {
+  if (!Object.hasOwn(roomTemplates, key)) throw Error('Choose a room layout.');
+  const template = roomTemplates[key];
+  const room = { ...defaultRoom(), width: template.width, depth: template.depth, ...dimensions };
+  room.upperHeight = Math.min(room.upperHeight, room.height);
+  room.wallHeight = Math.min(room.wallHeight, room.upperHeight - 150);
+  room.showEnvelope = true;
+  room.features = template.features.flatMap(([kind, wall, at, width, height, sill]) => {
+    const wallLength = ['back', 'front'].includes(wall) ? room.width : room.depth;
+    if (width > wallLength || sill + height > room.height) return [];
+    return [{ id: uid(), kind, wall, at: Math.min(at, wallLength - width), width, height, sill, depth: 0 }];
+  });
+  const right = room.width,
+    front = room.depth;
+  const furniture =
+    key === 'bedroom'
+      ? [
+          ['bedReference', (right - 1600) / 2, 60, 0],
+          ['chest', right - 850, 220, 0],
+          ['wardrobe', 0, front - 1400, 270],
+        ]
+      : [
+          ['sofaReference', (right - 2250) / 2, front - 1020, 180],
+          ['coffeeTable', (right - 1000) / 2, front - 2000, 0],
+          ['tv', (right - 1400) / 2, 30, 0],
+          ['armchairReference', room.width - 960, front - 2260, 90],
+          ['bookcase', 120, 0, 0],
+        ];
+  const modules = template.layout
+    ? instantiateAssembly(template.layout, { room })
+    : furniture.map(([type, x, z, angle]) =>
+        makeModule(type, {
+          x: Math.max(x, 0),
+          z: Math.max(z, 0),
+          angle,
+          y: 0,
+          ...(['tv', 'wardrobe'].includes(type) ? { sections: 2 } : {}),
+        }),
+      );
+  return { room, modules };
+}
+
 export const catalogGroups = {
   Kitchen: [
     'base',
@@ -41,6 +121,7 @@ export const catalogGroups = {
     'tv',
   ],
   Furniture: ['diningTable', 'diningChair', 'coffeeTable', 'bench', 'assembly:diningSet'],
+  'Room furniture': ['bedReference', 'sofaReference', 'armchairReference'],
   'My designs': ['custom'],
 };
 

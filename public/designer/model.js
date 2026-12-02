@@ -3,10 +3,14 @@ import { startingPanels, buildCustom } from './custom.js';
 import { drawerKits } from './drawer-kits.js';
 import { combineRuns } from './runs.js';
 import { plateSag } from './sag.js';
+import { buildReference, referenceTypes } from './references.js';
 import { buildFrame, furnitureTypes } from './furniture.js';
 // All production geometry uses millimetres. X is cabinet width, Y is height,
 // and Z increases from the back to the front of an unrotated module.
 export const presets = {
+  bedReference: ['Bed', 1600, 1000, 2100, 0, 0, 0],
+  sofaReference: ['Sofa', 2250, 860, 900, 0, 0, 0],
+  armchairReference: ['Armchair', 830, 880, 880, 0, 0, 0],
   custom: ['Custom furniture', 800, 750, 450, 0, 0, 0],
   blindBase: ['Blind corner base', 1100, 870, 560, 1, 0, 0],
   doubleBase: ['Double-door base', 900, 870, 560, 2, 0, 1],
@@ -116,6 +120,12 @@ export function makeModule(type = 'base', values = {}) {
     pullSpacing: 96,
     paintRAL: '',
     sheen: 'Matt',
+    ...(Object.hasOwn(referenceTypes, type)
+      ? {
+          color: { bedReference: '#ad947c', sofaReference: '#829585', armchairReference: '#b28e72' }[type],
+          back: 'none',
+        }
+      : {}),
     ...(type === 'larderStorage'
       ? {
           thickness: 19.05,
@@ -375,6 +385,10 @@ export function buildModule(input) {
     const length = machiningLength(panel);
     panel.holes.push({ x: length(x), y: length(y), diam, depth, kind, face });
   }
+  if (Object.hasOwn(referenceTypes, m.type)) {
+    buildReference(m, solid);
+    return { m, panels, solids, hardware, bought, warnings };
+  }
   if (m.type === 'custom') {
     buildCustom(m, board, addWarn);
     return { m, panels, solids, hardware, bought, warnings };
@@ -399,9 +413,15 @@ export function buildModule(input) {
   const sideStart = m.back === 'overlay' ? backT : 0,
     usableD = D - backT - (insetBack ? m.backset : 0);
   const storagePantry = m.type === 'larderStorage';
+  const internalDrawers = storagePantry || (m.drawersBehindDoors && m.doors > 0);
+  const anyDrawers = m.drawers > 0 || Object.values(m.cells ?? {}).some((cell) => cell?.drawers > 0);
   const drawerZone =
-    storagePantry && (m.drawers > 0 || Object.values(m.cells ?? {}).some((cell) => cell?.drawers > 0))
-      ? clamp(Number(m.pantryDrawerZone) || 660, 0, Math.max(0, boxH - 2 * t))
+    internalDrawers && anyDrawers
+      ? clamp(
+          storagePantry ? Number(m.pantryDrawerZone) || 660 : (boxH - 2 * t) * 0.48,
+          0,
+          Math.max(0, boxH - 2 * t),
+        )
       : 0;
   const rackCount = storagePantry ? clamp(Math.floor(Number(m.pantryRackCount) || 0), 0, 8) : 0;
   const rackDepth = rackCount ? clamp(Number(m.pantryRackDepth) || 89, 25, 160) : 0;
@@ -549,7 +569,7 @@ export function buildModule(input) {
       const drawers = clamp(Math.floor(sections.drawers ?? m.drawers), 0, 20);
       const available = boxH - 2 * t;
       const railOn = sections.rail ?? m.rail;
-      if (storagePantry && drawers > 0 && shelves > 0)
+      if (internalDrawers && drawers > 0 && shelves > 0)
         board(
           'pantry-divider-' + c,
           'Shelf above drawers',
@@ -620,12 +640,12 @@ export function buildModule(input) {
         addHardware('RAIL', 'Wardrobe rail and sockets', 1);
       }
       if (drawers > 0 && !openAppliance) {
-        const unit = (storagePantry ? drawerZone : available) / drawers;
+        const unit = (internalDrawers ? drawerZone : available) / drawers;
         // Set mounting panels inboard to clear the opened leaves and hinges.
-        const spacer = storagePantry ? 2 * t : 0;
+        const spacer = internalDrawers ? 2 * t : 0;
         const drawerX = cx + spacer;
         const drawerWidth = cell - 2 * spacer;
-        const mounting = storagePantry
+        const mounting = internalDrawers
           ? [cx, cx + cell - spacer].map((x, side) => {
               const plies = [x, x + t].map((offset, ply) =>
                 board(
@@ -649,14 +669,14 @@ export function buildModule(input) {
           const frontKey = 'df' + c + '-' + n;
           const defaults = { elevation: leg + t + n * unit + g / 2, height: Math.min(130, unit - 22) - g };
           const dimensions = storagePantry ? parseStorage(frontKey, defaults) : defaults;
-          const y = storagePantry ? dimensions.elevation - g / 2 : leg + t + n * unit,
-            slide = { slide: true, ...(storagePantry ? { pantryDrawer: true } : {}) },
-            pantry = m.type === 'drawerPantry' || storagePantry,
-            drawerFaceZ = storagePantry ? doorZ - 32 : pantry && m.inset ? D - t : D,
+          const y = internalDrawers ? dimensions.elevation - g / 2 : leg + t + n * unit,
+            slide = { slide: true, ...(internalDrawers ? { pantryDrawer: true } : {}) },
+            pantry = m.type === 'drawerPantry' || internalDrawers,
+            drawerFaceZ = internalDrawers ? doorZ - 32 : pantry && m.inset ? D - t : D,
             drawerDepth = usableD - (D - drawerFaceZ),
             overlay = m.type === 'drawerPantry' && !m.inset ? t : 0,
             frontWidth = drawerWidth - g + 2 * overlay,
-            frontH = storagePantry ? dimensions.height : unit - g - (m.handle === 'gola' ? 30 : 0);
+            frontH = internalDrawers ? dimensions.height : unit - g - (m.handle === 'gola' ? 30 : 0);
           const drawerFront = board(
             frontKey,
             'Drawer front ' + (c + 1) + '.' + (n + 1),
@@ -727,7 +747,7 @@ export function buildModule(input) {
               note:
                 'Use the fixing jig and installation drawing supplied with ' + m.runner + ' ' + nl + ' mm.',
             });
-            if (!storagePantry && m.handle === 'bar') {
+            if (!internalDrawers && m.handle === 'bar') {
               hw(
                 'Drawer pull',
                 drawerX + drawerWidth / 2 - m.pullSpacing / 2,
@@ -746,7 +766,7 @@ export function buildModule(input) {
           }
           const bw = drawerWidth - 26,
             bd = Math.floor((drawerDepth - 30) / 50) * 50,
-            bh = Math.min(storagePantry ? unit - 42 : frontH - 25, storagePantry ? 115 : 180);
+            bh = Math.min(internalDrawers ? unit - 42 : frontH - 25, internalDrawers ? 115 : 180);
           if (bd < 200 || bh < 60 || bw - 2 * t < 1) {
             addWarn('Drawer ' + (n + 1) + ' lacks runner or box clearance');
             continue;
@@ -775,7 +795,7 @@ export function buildModule(input) {
               kind: 'drawer',
               motion: slide,
             });
-          for (const [post, face] of storagePantry
+          for (const [post, face] of internalDrawers
             ? mounting.map((post) => [post, 'inside'])
             : [
                 [c === 0 ? sides[0] : dividerAt(c), 'inside'],
@@ -794,7 +814,7 @@ export function buildModule(input) {
               );
           }
           addHardware('RUN-' + m.runner + '-' + bd, m.runner + ' runners, ' + bd + ' mm (pair)', 1);
-          if (!storagePantry && m.handle === 'bar') {
+          if (!internalDrawers && m.handle === 'bar') {
             hw(
               'Drawer pull',
               drawerX + drawerWidth / 2 - m.pullSpacing / 2,
@@ -810,7 +830,7 @@ export function buildModule(input) {
             for (const offset of [-m.pullSpacing / 2, m.pullSpacing / 2])
               drill(f, frontWidth / 2 + offset, frontH * 0.72, 5, t, 'Handle fixing');
           }
-          if (!storagePantry && m.handle === 'push') addHardware('OPEN', 'Push latch', 1);
+          if (!internalDrawers && m.handle === 'push') addHardware('OPEN', 'Push latch', 1);
         }
         if (m.innerDrawer) {
           addHardware('INNER-' + Math.floor(cell), 'Purchased inner drawer kit', 1);
@@ -862,20 +882,33 @@ export function buildModule(input) {
         hinge: hingeRight ? x + frontW : x,
         z,
         sign: hingeRight ? -1 : 1,
-        ...(storagePantry ? { angle: 105 } : {}),
+        ...(internalDrawers ? { angle: 105 } : {}),
       };
       const p = board('door' + n, 'Door ' + (n + 1), 'xy', x, y, z, frontW, h, t, { ...front, motion });
       if (!p) continue;
-      if (storagePantry && m.pantryFrontStyle === 'shaker') {
-        const border = Math.min(54, frontW / 4, h / 4),
-          recess = Math.min(4, t / 3);
+      if ((m.doorStyle ?? m.pantryFrontStyle) === 'shaker') {
         const slab = solids.find((s) => s.panelId === p.id);
-        if (slab) slab.d -= recess;
+        const doorWidth = slab.w,
+          doorHeight = slab.h;
+        const requestedBorder = Number(m.doorBorder) || 54;
+        const requestedRecess = Number(m.doorRecess) || 4;
+        const border = clamp(requestedBorder, 1, Math.min(p.width, p.height) / 3);
+        const recess = clamp(requestedRecess, 0.5, p.thickness / 3);
+        if (border !== requestedBorder || recess !== requestedRecess)
+          addWarn(p.label + ' uses a smaller Shaker border or recess to fit the door blank');
+        p.recessedFace = {
+          border,
+          depth: recess,
+          width: cleanMm(p.width - 2 * border),
+          height: cleanMm(p.height - 2 * border),
+        };
+
+        slab.d -= recess;
         for (const [ox, oy, w, height] of [
-          [0, 0, border, h],
-          [frontW - border, 0, border, h],
-          [border, 0, frontW - 2 * border, border],
-          [border, h - border, frontW - 2 * border, border],
+          [0, 0, border, doorHeight],
+          [doorWidth - border, 0, border, doorHeight],
+          [border, 0, doorWidth - 2 * border, border],
+          [border, doorHeight - border, doorWidth - 2 * border, border],
         ])
           solid('Shaker border', x + ox, y + oy, z + t - recess, w, height, recess, m.frontColor, {
             kind: 'front',
@@ -885,7 +918,16 @@ export function buildModule(input) {
           });
         p.ops.push({
           kind: 'Recessed front',
-          note: 'Shaker-style face. Confirm door construction, recess depth and hinge cup clearance with your door supplier.',
+          note:
+            'Shaker recess ' +
+            p.recessedFace.width +
+            ' × ' +
+            p.recessedFace.height +
+            ' mm, ' +
+            recess +
+            ' mm deep, with a ' +
+            border +
+            ' mm border. Confirm door construction and hinge cup clearance.',
         });
       }
       if (storagePantry && rackCount && frontW > 190) {
@@ -1159,7 +1201,7 @@ export function buildModule(input) {
       });
     }
   }
-  if (m.doors && m.drawers && !storagePantry)
+  if (m.doors && m.drawers && !internalDrawers)
     addWarn('Door leaves cover the drawer fronts. Verify access or remove a front set.');
   for (const [i, part] of storageChecks.entries()) {
     if (part.y < part.min - fitEpsilon || part.y + part.height > part.max + fitEpsilon)

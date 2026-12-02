@@ -106,7 +106,7 @@ export function createView(canvas, data, options = {}) {
     c.fillStyle = bg;
     c.fillRect(0, 0, w, h);
     const modules = data.modules.filter((x) => !(options.hidden ?? []).includes(x.m.id));
-    if (!modules.length) {
+    if (!modules.length && !options.room) {
       c.fillStyle = '#646b60';
       c.font = '16px system-ui';
       c.textAlign = 'center';
@@ -114,12 +114,14 @@ export function createView(canvas, data, options = {}) {
       return;
     }
     const footprints = modules.map(({ m }) => ({ ...footprint(m), m }));
-    const xmin = Math.min(...footprints.map((p) => p.x)),
-      xmax = Math.max(...footprints.map((p) => p.x + p.width));
-    const zmin = Math.min(...footprints.map((p) => p.z)),
-      zmax = Math.max(...footprints.map((p) => p.z + p.depth));
+    const roomOrigin = options.room ? [0] : [];
+    const xmin = Math.min(...roomOrigin, ...footprints.map((p) => p.x)),
+      xmax = Math.max(...(options.room ? [data.room.width] : []), ...footprints.map((p) => p.x + p.width));
+    const zmin = Math.min(...roomOrigin, ...footprints.map((p) => p.z)),
+      zmax = Math.max(...(options.room ? [data.room.depth] : []), ...footprints.map((p) => p.z + p.depth));
     const ymin = Math.min(0, ...modules.map(({ m }) => m.y)),
       ymax = Math.max(
+        ...(options.room ? [data.room.height] : []),
         ...modules.map(({ m }) => m.y + m.height + m.topBox + (m.worktop === 'none' ? 0 : m.topThickness)),
       );
     const ctr = [(xmin + xmax) / 2, (ymin + ymax) / 2, (zmin + zmax) / 2];

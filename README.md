@@ -12,7 +12,7 @@ cd cubbie3d
 python3 server/app.py
 ```
 
-Open **http://127.0.0.1:8787**. The studio opens on an editable L-shaped kitchen. **New project** starts a separate blank drawing, a cabinet, a whole layout or one of your saved designs. Working projects autosave in this browser without a login. **Projects → Back up workspace** downloads your projects, stock, personal designs and materials together.
+Open **http://127.0.0.1:8787**. The studio opens on an editable L-shaped kitchen. **New project** starts a separate blank drawing, a cabinet, a kitchen, walk-in closet, bedroom, lounge room, or one of your saved designs. Working projects autosave in this browser without a login. **Projects → Back up workspace** downloads your projects, stock, personal designs and materials together.
 
 ## Build your first cabinet
 

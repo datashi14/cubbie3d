@@ -477,7 +477,9 @@ export function elevationSvg(project, data, angle = 0, note = '') {
           m.height +
           '" fill="#e9e7dc" stroke="#344b3a" stroke-width="2"/>' +
           solids
-            .filter((s) => ['front', 'top', 'plinth', 'appliance'].includes(s.kind))
+            .filter(
+              (s) => ['front', 'top', 'plinth', 'appliance'].includes(s.kind) && !s.motion?.pantryDrawer,
+            )
             .map(
               (s) =>
                 '<rect x="' +

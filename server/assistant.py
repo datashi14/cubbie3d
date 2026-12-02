@@ -69,7 +69,8 @@ def command(prompt, unit='mm'):
                "wardrobe": "wardrobe", "island": "island", "drawer bank": "drawers", "wall cabinet": "wall",
                "upper cabinet": "wall", "tv unit": "tv", "dining table": "diningTable", "coffee table": "coffeeTable",
                "dining chair": "diningChair", "bench": "bench", "custom furniture": "custom",
-               "tall pantry with door racks": "larderStorage"}
+               "tall pantry with door racks": "larderStorage",
+               "bed": "bedReference", "sofa": "sofaReference", "armchair": "armchairReference"}
     request = re.sub(r'^(?:add|build)(?: an?)? ', '', text)
     if request != text and request in layouts:
         return [{"tool": "add_assembly", "args": {"layout": layouts[request]}}]

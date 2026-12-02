@@ -382,3 +382,86 @@ export async function verifyDoorRackPantry(browser, url) {
     await page.close();
   }
 }
+
+export async function verifyRoomLayouts(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
+  try {
+    await page.goto(url);
+    const dialog = page.locator('dialog[open]');
+    const project = () =>
+      page.evaluate(() => {
+        const s = JSON.parse(localStorage.getItem('cubbie3d.workspace.v1'));
+        return s.projects.find((p) => p.id === s.activeId);
+      });
+    await page.locator('#new-project').click();
+    await dialog.locator('[name=name]').fill('Acceptance bedroom');
+    await dialog.locator('[name=layout]').selectOption('room:bedroom');
+    await dialog.getByText('Room dimensions (mm)', { exact: true }).click();
+    await dialog.locator('[name=roomWidth]').fill('4500');
+    await dialog.locator('[type=submit]').click();
+    await page.getByRole('button', { name: 'Floor plan', exact: true }).click();
+    const prior = await project(),
+      bed = prior.modules.find((m) => m.type === 'bedReference');
+    const item = dialog.locator('[data-floor-item]').filter({ hasText: 'Bed' });
+    assert.match(await item.getAttribute('transform'), /^translate\(1450 /);
+    await item.focus();
+    await page.keyboard.press('ArrowRight');
+    assert.match(await item.getAttribute('transform'), /^translate\(1475 /);
+    const chest = dialog.locator('[data-floor-item]').filter({ hasText: 'Chest of drawers' });
+    const beforeDrag = await chest.getAttribute('transform');
+    const rect = await chest.boundingBox();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2 + 20, { steps: 4 });
+    await page.mouse.up();
+    assert.notEqual(await chest.getAttribute('transform'), beforeDrag);
+    assert.equal((await project()).modules.find((m) => m.id === bed.id).x, 1450);
+    await dialog.getByRole('button', { name: 'Apply layout' }).click();
+    assert.equal((await project()).modules.find((m) => m.id === bed.id).x, 1475);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    assert.equal((await project()).modules.find((m) => m.id === bed.id).x, 1450);
+    assert.equal(prior.parts.filter((row) => row.moduleId === bed.id).length, 0);
+    const canvas = page.locator('canvas').first();
+    const overview = await canvas.evaluate((c) => c.toDataURL());
+    await page.getByRole('button', { name: 'Room', exact: true }).click();
+    assert.notEqual(await canvas.evaluate((c) => c.toDataURL()), overview);
+    if (process.env.CUBBIE_QA_IMAGES) {
+      await page.getByRole('button', { name: 'Room', exact: true }).click();
+      await canvas.screenshot({ path: process.env.CUBBIE_QA_IMAGES + '/cubbie-bedroom.png' });
+      await page.getByRole('button', { name: 'Floor plan', exact: true }).click();
+      await dialog.screenshot({ path: process.env.CUBBIE_QA_IMAGES + '/cubbie-bedroom-floor.png' });
+    }
+    if (await dialog.count()) await page.keyboard.press('Escape');
+    await page
+      .getByRole('button', { name: /Fitted wardrobe/ })
+      .first()
+      .click();
+    await page.getByText('Interior and joinery', { exact: true }).click();
+    const shelves = page.locator('#ds-props [name=shelves]');
+    const original = Number(await shelves.inputValue());
+    await page.getByRole('button', { name: 'Add a shelf', exact: true }).click();
+    assert.equal(Number(await shelves.inputValue()), original + 1);
+    await page.getByRole('button', { name: 'Remove a shelf', exact: true }).click();
+    assert.equal(Number(await shelves.inputValue()), original);
+    await page.getByText('Doors and drawers', { exact: true }).click();
+    await page.getByRole('button', { name: 'Add a drawer', exact: true }).click();
+    await page.locator('#ds-props [name=drawersBehindDoors]').check();
+    await page.getByText('Door design', { exact: true }).click();
+    await page.locator('#ds-props [name=doorStyle]').selectOption('shaker');
+    await page.locator('#ds-props [name=doorBorder]').fill('2 in');
+    await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
+    const savedWardrobe = (await project()).modules.find((m) => m.type === 'wardrobe');
+    assert.deepEqual(
+      [
+        savedWardrobe.drawers,
+        savedWardrobe.drawersBehindDoors,
+        savedWardrobe.doorStyle,
+        savedWardrobe.doorBorder,
+      ],
+      [1, true, 'shaker', 50.8],
+    );
+    console.log('PASS room starter, editable floor plan, storage counts and custom Shaker fronts');
+  } finally {
+    await page.close();
+  }
+}

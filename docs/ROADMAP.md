@@ -80,6 +80,8 @@ Verification files include [server_test.py](../tests/server_test.py) · [board_t
 - [x] Open straight into the drawing. Start named projects and reuse furniture and material definitions without an account.
 - [x] Review fit warnings, find missing or obsolete design cuts, and refresh the cut list while retaining manual pieces.
 - [x] Search the catalog and personal designs by name. Align several pieces to a fixed reference edge or center in one undoable step.
+- [x] Start a kitchen, walk-in closet, bedroom or lounge from a measured rectangular room template. Move objects in a 2D floor plan and review the arrangement in 3D.
+- [x] Add and remove shelves and drawers, and preview Slab and Shaker door designs with configurable recess dimensions.
 - [ ] Trace connected walls from measured lengths, including L-shaped rooms and alcoves. Anchor openings and check each piece against the resulting room.
 - [ ] Choose slab or frame-and-panel fronts. Generate rails, stiles, panels and front elevations from reveal, overlay and profile settings.
 - [ ] Measure the narrowest aisle with doors or drawers open, using the owner’s chosen clearance threshold.

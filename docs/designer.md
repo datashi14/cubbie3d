@@ -77,3 +77,16 @@ Choose **New project → Tall pantry with door racks**. The photo-inspired start
 The cut list includes door blanks, rack parts, drawer boxes and mounting-panel plies. The Shaker preview shows a recessed face and the drilling document records the style. Choose the door construction and verify machining with your supplier. Confirm wall anchorage, loaded-door hinge capacity, 105° opening, and slide clearance with the selected fittings.
 
 Open **Properties → Individual storage dimensions** to set each shelf's elevation and depth, each door rack's elevation and depth, and each lower drawer's elevation and front height. Elevations measure from the bottom of the cabinet, including the toe-kick height. Blank dimensions follow automatic spacing. The 3D view responds while you edit. **Apply changes** saves the dimensions, and **Before cutting** can then refresh the cut list.
+
+
+## Plan a whole room
+
+**New project** offers Kitchen room, Walk-in closet room, Bedroom and Lounge room. Each starts with example dimensions, openings and a furniture arrangement. Set your measured room dimensions in the new project form or use **Room setup** later. Turn on **Room** to frame the 3D view around the room. In **Floor plan**, drag a piece or focus it and use the arrow keys. **Apply layout** saves the moves together so you can undo them in one step.
+
+A bed, sofa or armchair in **Catalog → Room furniture** is a movable reference object and does not add cut-list or hardware rows. Cabinets, wardrobes and tables generate shop parts as usual. Room templates use rectangular envelopes.
+
+## Add shelves, drawers and door styles
+
+Use the **+** and **−** beside the drawer count in **Doors and drawers** and the shelf count in **Interior and joinery**. The counts apply per column. Use **Configure a column** for a different count in one column. **Drawers behind doors** puts pull-outs inside a cabinet with hinged doors. Use **Extend interior drawers** to see the installed trays.
+
+**Door design** switches between Slab and Shaker. Enter the Shaker border width and recess depth to preview the face and include the dimensions in the shop notes. The cut list specifies a door blank for each leaf. Plan the recess machining or order the finished doors separately.

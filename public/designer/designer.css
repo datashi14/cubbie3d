@@ -537,3 +537,33 @@
   color: #385346;
   font-size: 0.85rem;
 }
+
+.ds-floor-dialog {
+  width: min(840px, calc(100vw - 28px));
+}
+.ds-floor-dialog svg {
+  display: block;
+  width: 100%;
+  max-height: 56vh;
+  touch-action: none;
+}
+.ds-floor-dialog [data-floor-item] {
+  cursor: grab;
+}
+.ds-floor-dialog [data-floor-item] text {
+  pointer-events: none;
+}
+.ds-floor-dialog [data-floor-item]:focus rect {
+  stroke: #087a58;
+  stroke-width: 16;
+}
+.ds-quantity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px;
+  align-items: end;
+}
+.ds-quantity button {
+  min-width: 33px;
+  padding-inline: 6px;
+}
