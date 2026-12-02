@@ -1,3 +1,4 @@
+import { cleanMm, fitEpsilon, rangesOverlap } from '../measurement.js';
 // Adjacent cabinet profiles share a stock blank only when the physical faces,
 // material, machining and room orientation match. Signed coordinates increase
 // along the cabinet's local X axis at every quarter turn.
@@ -19,13 +20,12 @@ function obstruction(m, r) {
     w = along ? m.width : m.depth,
     d = along ? m.depth : m.width;
   return (r.features ?? []).some((f) => {
-    if (f.kind !== 'Column' || f.sill >= m.y + m.height + m.topThickness || f.sill + f.height <= m.y)
-      return false;
+    if (f.kind !== 'Column' || !rangesOverlap(f.sill, f.height, m.y, m.height + m.topThickness)) return false;
     const depth = Number(f.depth) || 300,
       h = ['back', 'front'].includes(f.wall),
       x = h ? f.at : f.wall === 'left' ? 0 : r.width - depth,
       z = h ? (f.wall === 'back' ? 0 : r.depth - depth) : f.at;
-    return m.x < x + (h ? f.width : depth) && m.x + w > x && m.z < z + (h ? depth : f.width) && m.z + d > z;
+    return rangesOverlap(m.x, w, x, h ? f.width : depth) && rangesOverlap(m.z, d, z, h ? depth : f.width);
   });
 }
 function segments(run, limit) {
@@ -35,19 +35,22 @@ function segments(run, limit) {
     .filter((v) => v.item.cutout)
     .map((v) => ({ lo: v.start + v.item.cutout.x, hi: v.start + v.item.cutout.x + v.item.cutout.width }));
   const result = [];
-  for (let start = run[0].start; start < end - 0.01; ) {
-    const max = Math.min(end, start + limit);
-    const clear = (x) => slots.every((s) => x <= s.lo || x >= s.hi);
+  for (let start = run[0].start; start < end - fitEpsilon; ) {
+    const max = start + limit >= end - fitEpsilon ? end : cleanMm(start + limit);
+    const clear = (x) => slots.every((s) => x <= s.lo + fitEpsilon || x >= s.hi - fitEpsilon);
     // Keep a cutout on one blank. Prefer a seam already supported by a carcass.
-    let seam = max === end ? end : joins.filter((j) => j > start + 0.01 && j <= max && clear(j)).at(-1);
+    let seam =
+      max === end
+        ? end
+        : joins.filter((j) => j > start + fitEpsilon && j <= max + fitEpsilon && clear(j)).at(-1);
     if (seam === undefined) {
       if (clear(max)) seam = max;
       else {
         const slot = slots.find((s) => max > s.lo && max < s.hi);
-        seam = slot.lo > start + 0.01 ? slot.lo : slot.hi;
+        seam = slot.lo > start + fitEpsilon ? slot.lo : slot.hi;
       }
     }
-    result.push({ start, end: seam, oversize: seam - start > limit + 0.01 });
+    result.push({ start, end: seam, oversize: seam - start > limit + fitEpsilon });
     start = seam;
   }
   return result;
@@ -61,24 +64,24 @@ function assemble(run, profile, limit, runNumber) {
     entry.model.solids.splice(entry.model.solids.indexOf(entry.solid), 1);
   }
   spans.forEach(({ start, end, oversize }, i) => {
-    const contributing = run.filter((e) => e.end > start + 0.01 && e.start < end - 0.01),
+    const contributing = run.filter((e) => e.end > start + fitEpsilon && e.start < end - fitEpsilon),
       first = contributing[0],
       owner = first.model;
     const key = 'run-' + profile.key + '-' + runNumber + '-' + (i + 1),
       id = owner.m.id + ':' + key;
     const moduleIds = contributing.map((e) => e.model.m.id),
       moduleNames = contributing.map((e) => e.model.m.name),
-      width = Math.round((end - start) * 10) / 10,
+      width = cleanMm(end - start),
       label = profile.name + ' · run ' + runNumber + ', blank ' + (i + 1);
     const cutouts = contributing.flatMap((e) => {
       const cut = e.item.cutout;
       if (!cut) return [];
       const x = e.start + Number(cut.x);
-      return x >= start - 0.01 && x + cut.width <= end + 0.01
+      return x >= start - fitEpsilon && x + cut.width <= end + fitEpsilon
         ? [
             {
               ...cut,
-              x: Math.round((x - start) * 10) / 10,
+              x: cleanMm(x - start),
               moduleId: e.model.m.id,
               name: e.model.m.appliance,
             },
@@ -123,7 +126,7 @@ function assemble(run, profile, limit, runNumber) {
       ...first.solid,
       name: label,
       panelId: profile.key === 'stone' ? undefined : id,
-      x: first.solid.x + start - first.start,
+      x: cleanMm(first.solid.x + start - first.start),
       w: width,
     });
   });
@@ -149,18 +152,18 @@ export function combineRuns(models, room) {
       );
       if (!solid) continue;
       const a = axes(m),
-        start = a.origin + solid.x,
+        start = cleanMm(a.origin + solid.x),
         cross = a.cross + ([90, 180].includes(a.angle) ? -solid.z : solid.z);
-      const source = { model, item, solid, start, end: start + solid.w };
+      const source = { model, item, solid, start, end: cleanMm(start + solid.w) };
       // Isolated islands, edited profiles and obstructed modules retain their own runs.
       const isolate =
         m.type === 'island' || obstruction(m, room) || m.partSettings?.[profile.key] ? m.id : '';
       const key = JSON.stringify([
         a.angle,
-        cross,
-        m.y + solid.y,
-        solid.h,
-        solid.d,
+        cleanMm(cross),
+        cleanMm(m.y + solid.y),
+        cleanMm(solid.h),
+        cleanMm(solid.d),
         solid.color,
         item.material,
         item.thickness,

@@ -1,6 +1,6 @@
 # Development project on GitHub
 
-The original implementation tasks are repository issues 1 through 7. The board helper reuses an existing open project called **Cubbie3D development**, links it to **datashi14/cubbie3d**, adds missing issues, and creates a board view when needed. Open and closed issues enter Todo and Done when those status options exist. Reruns preserve manual status changes. The account running it must be able to manage projects on the repository owner's account.
+The issue index and the areas in `docs/tasks.json` supply the default issue list. The board helper reuses an existing open project called **Cubbie3D development**, links it to **datashi14/cubbie3d**, adds missing issues, and creates a board view when needed. Open and closed issues enter Todo and Done when those status options exist. Reruns preserve manual status changes. The account running it must be able to manage projects on the repository owner's account.
 
 ```sh
 gh auth status

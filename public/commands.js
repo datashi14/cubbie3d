@@ -1,3 +1,7 @@
+import { alignModes, alignmentChanges } from './designer/arrange.js';
+import { instantiateAssembly, assemblyTypes, placeInRoom } from './designer/catalog.js';
+import { checkComponents } from './designer/custom.js';
+import { materialLibrary, applyMaterialToModule, applyMaterialToSheet } from './materials-model.js';
 import {
   makeModule,
   presets,
@@ -30,6 +34,10 @@ const shade = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$', maxLength: 7 };
 const optionalText = (maxLength) => ({ type: 'string', minLength: 0, maxLength });
 const language = enumeration('en', 'de', 'es', 'pl', 'pt', 'ru');
 const moduleFields = {
+  seatHeight: dim,
+  apronHeight: dim,
+  legInset: number(0, 600),
+  blindWidth: dim,
   name: string(),
   width: dim,
   height: dim,
@@ -129,7 +137,54 @@ const obj = (properties, required = []) => ({
   additionalProperties: false,
 });
 const def = (description, properties, required) => ({ description, parameters: obj(properties, required) });
+const componentFields = {
+  name: string(),
+  plane: enumeration('xz', 'zy', 'xy'),
+  length: dim,
+  breadth: dim,
+  thickness: number(1, 150),
+  material: optionalText(128),
+  x: number(-12000, 12000),
+  y: number(-12000, 12000),
+  z: number(-12000, 12000),
+};
 export const commands = {
+  align_items: def(
+    'Align selected items in room coordinates relative to a fixed reference piece. Use existing module IDs.',
+    {
+      reference: string(),
+      items: { type: 'array', items: string(), minItems: 1, maxItems: 149 },
+      mode: enumeration(...Object.keys(alignModes)),
+    },
+    ['reference', 'items', 'mode'],
+  ),
+  add_assembly: def(
+    'Insert an editable arrangement. Use a built-in key (' +
+      Object.keys(assemblyTypes).join(', ') +
+      ') or a saved arrangement id prefixed with custom:. Omit coordinates for free-space placement.',
+    { layout: string(), x: coord, z: coord },
+    ['layout'],
+  ),
+  add_component: def(
+    'Add a rectangular panel to a custom furniture piece. Face and position dimensions are mm. Thickness and material default to the piece.',
+    { id: string(), ...componentFields },
+    ['id', 'name', 'plane', 'length', 'breadth'],
+  ),
+  edit_component: def(
+    'Change a custom panel by component ID.',
+    { id: string(), component: string(), ...componentFields },
+    ['id', 'component'],
+  ),
+  remove_component: def(
+    'Remove a panel from a custom furniture piece.',
+    { id: string(), component: string() },
+    ['id', 'component'],
+  ),
+  apply_material: def(
+    'Apply a material-library recipe including its actual thickness to a cabinet, its back, or the default sheet.',
+    { recipe: string(), target: enumeration('sheet', 'case', 'back'), id: string() },
+    ['recipe', 'target'],
+  ),
   add_cabinet: def(
     'Add a cabinet preset. Omitted dimensions use the preset. Position defaults to the end of the run.',
     { type: enumeration(...Object.keys(presets)), ...moduleFields },
@@ -294,7 +349,8 @@ function validate(value, rule, path) {
     return;
   }
   if (rule.type === 'array') {
-    if (!Array.isArray(value) || value.length !== 4) throw Error(path + ' must contain four edges');
+    if (!Array.isArray(value) || value.length < rule.minItems || value.length > rule.maxItems)
+      throw Error(path + ' has an invalid number of items');
     value.forEach((v) => validate(v, rule.items, path));
     return;
   }
@@ -348,6 +404,48 @@ export function executeCommands(project, actions, workspace = {}) {
     validate(a, commands[action.tool].parameters, action.tool);
     const { id, ...changes } = a;
     switch (action.tool) {
+      case 'align_items':
+        for (const move of alignmentChanges(p.modules, a.reference, a.items, a.mode)) {
+          Object.assign(getCabinet(move.id), { x: move.x, z: move.z });
+        }
+        break;
+      case 'add_assembly': {
+        const members = instantiateAssembly(a.layout, {
+          room: p.room,
+          templates: workspace.assemblyPresets || [],
+        });
+        const placed =
+          a.x == null && a.z == null
+            ? placeInRoom(members, p.modules, p.room)
+            : members.map((m) => ({ ...m, x: m.x + (a.x || 0), z: m.z + (a.z || 0) }));
+        p.modules.push(...placed);
+        break;
+      }
+      case 'apply_material': {
+        const recipe = materialLibrary(workspace).find((v) => v.id === a.recipe || v.name === a.recipe);
+        if (!recipe) throw Error('Unknown material recipe.');
+        if (a.target === 'sheet') applyMaterialToSheet(p, recipe);
+        else applyMaterialToModule(p, getCabinet(id).id, a.target, recipe);
+        break;
+      }
+      case 'add_component':
+      case 'edit_component':
+      case 'remove_component': {
+        const m = getCabinet(id);
+        if (m.type !== 'custom') throw Error('Select a custom furniture piece.');
+        const { component, ...fields } = changes;
+        if (action.tool === 'add_component') m.components.push({ x: 0, y: 0, z: 0, ...fields, id: uid() });
+        else {
+          const i = byId(m.components, component);
+          if (action.tool === 'edit_component') Object.assign(m.components[i], fields);
+          else {
+            m.components.splice(i, 1);
+            delete m.partSettings?.['component-' + component];
+          }
+        }
+        checkComponents(m.components);
+        break;
+      }
       case 'add_cabinet': {
         p.modules.push(makeModule(a.type, { x: nextX(), ...a }));
         break;
@@ -402,6 +500,11 @@ export function executeCommands(project, actions, workspace = {}) {
         let matched = false;
         for (const m of p.modules) {
           const original = buildModule(m);
+          for (const c of m.components || [])
+            if (c.material === a.from) {
+              c.material = a.to;
+              matched = true;
+            }
           for (const key of ['material', 'frontMaterial', 'backMaterial', 'drawerMaterial']) {
             if (original.m[key] === a.from) {
               m[key] = a.to;
@@ -506,7 +609,7 @@ export function executeCommands(project, actions, workspace = {}) {
           if (r.upperHeight <= r.wallHeight || r.upperHeight > r.height)
             throw Error('Check ceiling and wall cabinet reference heights.');
           for (const m of p.modules) {
-            if (['wall', 'hood'].includes(m.type)) {
+            if (['wall', 'hood', 'openUpper'].includes(m.type)) {
               m.y = r.wallHeight;
               m.height = r.upperHeight - r.wallHeight;
             } else if (['larder', 'fridge', 'pullout'].includes(m.type)) m.height = r.upperHeight;
@@ -565,7 +668,8 @@ export function executeCommands(project, actions, workspace = {}) {
         regenerate(p);
         break;
     }
-    if (p.parts.length > 1000 || p.modules.length > 100) throw Error('Project exceeds supported size.');
+    if (p.parts.reduce((n, r) => n + Number(r.qty ?? 1), 0) > 1000 || p.modules.length > 150)
+      throw Error('Project exceeds supported size.');
   }
   for (const f of p.room.features) {
     if (
@@ -591,13 +695,15 @@ export function projectContext(p, stock = [], workspace = {}) {
     room: p.room,
     settings: p.settings,
     panelIndex,
+    arrangements: (workspace.assemblyPresets || []).map(({ id, name }) => ({ id, name })),
+    materials: materialLibrary(workspace).map(({ id, name, thickness }) => ({ id, name, thickness })),
     presets: [...(p.cabinetPresets || []), ...(workspace.cabinetPresets || [])].map(({ id, name }) => ({
       id,
       name,
     })),
     modules: p.modules.map((m) =>
       Object.fromEntries(
-        ['id', 'name', 'type', ...Object.keys(moduleFields)]
+        ['id', 'name', 'type', 'components', ...Object.keys(moduleFields)]
           .filter((k) => m[k] !== undefined)
           .map((k) => [k, m[k]]),
       ),

@@ -1,6 +1,9 @@
 // Optional browser acceptance suite. Launches its own loopback instance and empty DB.
 import assert from 'node:assert/strict';
+import { verifyUnits } from './units-browser-check.mjs';
+import { verifyDesign } from './design-browser-check.mjs';
 import { verifyShopOutputs } from './shop-browser-check.mjs';
+import { verifyCatalog } from './catalog-browser-check.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -99,6 +102,9 @@ try {
     ...(process.env.CUBBIE_BROWSER ? { executablePath: process.env.CUBBIE_BROWSER } : {}),
   });
   await verifyShopOutputs(browser, url);
+  await verifyUnits(browser, url);
+  await verifyDesign(browser, url);
+  await verifyCatalog(browser, url);
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   page.setDefaultTimeout(10000);
   const failures = [];
@@ -114,7 +120,7 @@ try {
   async function navigate(view) {
     await page.locator('#sidebar [data-nav="' + view + '"]').click();
   }
-  await page.goto(url);
+  await page.goto(url + '/#planner');
   if (process.env.CUBBIE_QA_IMAGES) {
     await page.locator('.sheet-drawing').first().waitFor();
     await page.screenshot({ path: join(process.env.CUBBIE_QA_IMAGES, 'cubbie-desktop.png'), fullPage: true });
@@ -216,40 +222,17 @@ try {
   await page.locator('#interface-language').selectOption('en');
   await page.waitForFunction(() => document.documentElement.lang === 'en');
   console.log('PASS language switching and translated navigation');
-  await page.locator('#profile').click();
-  await page
-    .getByRole('heading', { name: /Private library/ })
-    .first()
-    .waitFor();
-  await page.locator('[data-action=toggle]').click();
-  await page.locator('[name=name]').fill('UI acceptance');
-  await page.locator('[name=email]').fill('acceptance@example.test');
-  await page.locator('[name=password]').fill('acceptance temporary fixture');
-  await page.locator('[data-auth] button[type=submit]').click();
-  await action('save');
-  await page.locator('.library-item').first().waitFor();
   await navigate('costs');
   await page.locator('[data-tab=proposal]').click();
-  await action('share');
-  const sharedLink = page.getByRole('link', { name: 'Open customer link' });
-  await sharedLink.waitFor();
-  const sharedUrl = new URL(await sharedLink.getAttribute('href'), url).href;
-  const viewer = await browser.newPage();
-  await viewer.addInitScript(() => {
-    window.print = () => {};
-  });
-  await viewer.goto(sharedUrl);
-  await viewer.getByRole('heading', { name: 'Oak alternative' }).waitFor();
-  await viewer.locator('canvas').waitFor();
-  await verifyProposalCurrency(viewer.locator('.op-proposal'), 'de');
-  await viewer.locator('[data-action=print]').click();
-  const printable = viewer.frameLocator('iframe[title="Proposal print preview"]').locator('.op-proposal');
+  assert.equal(await page.locator('[data-action=share]').count(), 0);
+  const offerDownload = page.waitForEvent('download');
+  await action('export-offer');
+  assert.match((await offerDownload).suggestedFilename(), /\.html$/);
+  await action('print');
+  const printable = page.frameLocator('iframe[title="Proposal print preview"]').locator('.op-proposal');
   await printable.waitFor({ state: 'attached' });
   await verifyProposalCurrency(printable, 'de');
-  await viewer.close();
-  await action('revoke');
-  await sharedLink.waitFor({ state: 'detached' });
-  console.log('PASS private project save and revocable public proposal with a 3D viewer');
+  console.log('PASS local offer download and USD print layout');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#menu').click();
   await navigate('planner');
@@ -269,7 +252,7 @@ try {
     });
   }
   assert.deepEqual(failures, []);
-  console.log('PASS account screen and mobile navigation');
+  console.log('PASS mobile navigation and layout');
 } finally {
   await browser?.close();
   if (server?.exitCode === null) {

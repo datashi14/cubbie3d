@@ -1,6 +1,24 @@
+import { fitEpsilon } from '../measurement.js';
 import { makeModule, presets, uid, buildProject, defaultRoom, footprint, r1, toCutParts } from './model.js';
+import { componentList, componentAction } from './custom-editor.js';
 import { drawerKits } from './drawer-kits.js';
 import { createView } from './view.js';
+import { assemblyTypes, catalogName, modulesForItem, placeInRoom } from './catalog.js';
+import { designCatalog } from './catalog-ui.js';
+import { alignModes, alignmentChanges } from './arrange.js';
+import { furnitureTypes, frameError } from './furniture.js';
+import { materialLibrary } from '../materials-model.js';
+import {
+  getUnits,
+  formatLength,
+  lengthWithUnit,
+  lengthInput,
+  lengthFormData,
+  readLengthInput,
+  areaWithUnit,
+  distanceValue,
+  distanceUnit,
+} from '../units.js';
 import { esc, printSheet, drillingHtml, stoneHtml, routerFile, elevationSvg, saveFile } from './documents.js';
 import { formDialog, icon } from '../ui.js';
 
@@ -49,7 +67,12 @@ const fld = (k, label, v, type = 'text', attrs = '') =>
   attrs +
   '></label>';
 const num = (k, label, v, min = 0, max = 12000) =>
-  fld(k, label, v, 'number', 'required step="1" min="' + min + '" max="' + max + '"');
+  label.endsWith('· mm')
+    ? '<label class="ds-field">' +
+      esc(label.replace(/mm$/, getUnits())) +
+      lengthInput(k, v, { min, max }) +
+      '</label>'
+    : fld(k, label, v, 'number', 'required step="1" min="' + min + '" max="' + max + '"');
 const sel = (k, label, items, current) =>
   '<label class="ds-field">' +
   esc(label) +
@@ -58,8 +81,10 @@ const sel = (k, label, items, current) =>
   '">' +
   items.map((it) => (Array.isArray(it) ? option(it[0], it[1], current) : option(it, it, current))).join('') +
   '</select></label>';
-const chk = (k, label, v) =>
-  '<label class="ds-chk"><input type="checkbox" name="' +
+const chk = (k, label, v, userLabel = false) =>
+  '<label class="ds-chk"' +
+  (userLabel ? ' translate="no"' : '') +
+  '><input type="checkbox" name="' +
   k +
   '" ' +
   (v ? 'checked' : '') +
@@ -94,6 +119,7 @@ const materialList = (state) =>
       'Natural oak',
       'Hardboard',
       'Paint-grade MDF',
+      ...materialLibrary(state).map((m) => m.name),
       ...(state.stock ?? []).map((x) => x.material ?? x.name).filter(Boolean),
     ]),
   ]
@@ -158,7 +184,14 @@ export function mountDesigner(el, ctx) {
   p.room ??= defaultRoom();
   p.room.features ??= [];
   state.cabinetPresets ??= [];
-  let selected = p.modules[0]?.id,
+  state.assemblyPresets ??= [];
+  const gallery = designCatalog();
+  let catalogGroup = 'Kitchen';
+  const savedModules = () => [
+    ...new Map([...(p.cabinetPresets ?? []), ...state.cabinetPresets].map((v) => [v.id, v])).values(),
+  ];
+  const wanted = ctx.takeFocusModule?.();
+  let selected = (p.modules.find((m) => m.id === wanted) || p.modules[0])?.id,
     part = null,
     page = 'Drawing',
     inspector = 'Cabinet',
@@ -166,6 +199,7 @@ export function mountDesigner(el, ctx) {
     data,
     cam,
     openDetails = [],
+    lastInspectorType,
     history = (p.designHistory ??= { undo: [], redo: [] });
   const modes = {
     open: false,
@@ -218,43 +252,137 @@ export function mountDesigner(el, ctx) {
       0,
     );
   }
+  function addItem(key, name = '') {
+    const saved = savedModules();
+    const modules = modulesForItem(key, {
+      room: p.room,
+      savedModules: saved,
+      savedAssemblies: state.assemblyPresets,
+    });
+    if (p.modules.length + modules.length > 150) {
+      msg(ctx, 'A local project can contain up to 150 items.');
+      return false;
+    }
+    const placed = placeInRoom(modules, p.modules, { ...defaultRoom(), ...p.room });
+    if (getUnits() === 'in' && !key.includes('custom:')) {
+      for (const m of placed) m.cutPrecision = 'exact';
+    }
+    if (name.trim())
+      for (const m of placed) m.name = placed.length === 1 ? name.trim() : name.trim() + ' / ' + m.name;
+    record(() => {
+      p.modules.push(...placed);
+      selected = placed[0].id;
+      part = null;
+      inspector = 'Cabinet';
+      page = 'Drawing';
+      if (view) view.reset();
+      cam = null;
+    });
+    msg(ctx, catalogName(key, saved, state.assemblyPresets) + ' added to drawing');
+  }
+  function saveArrangement() {
+    if (state.assemblyPresets.length >= 1000)
+      return msg(ctx, 'The arrangement library has reached its 1,000-entry limit.');
+    const members = p.modules
+      .map((m, i) =>
+        chk(
+          'member-' + i,
+          m.name + ' · X ' + lengthWithUnit(m.x ?? 0) + ', Z ' + lengthWithUnit(m.z ?? 0),
+          true,
+          true,
+        ),
+      )
+      .join('');
+    formDialog(
+      'Save arrangement',
+      fld('label', 'Arrangement name', p.name || 'My arrangement', 'text', 'required maxlength="100"') +
+        '<fieldset><legend>Include in this arrangement</legend>' +
+        members +
+        '</fieldset>',
+      (f) => {
+        const modules = p.modules.filter((_, i) => f.has('member-' + i));
+        const name = f.get('label').trim();
+        if (!modules.length || !name) {
+          msg(ctx, 'Enter a name and select at least one item.');
+          return false;
+        }
+        if (modules.length > 150) {
+          msg(ctx, 'Select up to 150 items for an arrangement.');
+          return false;
+        }
+        state.assemblyPresets.push({ id: uid(), name, modules: copy(modules) });
+        gallery.reset();
+        catalogGroup = 'My designs';
+        page = 'Catalog';
+        ctx.save();
+        draw();
+        msg(ctx, 'Arrangement saved to My designs');
+      },
+      'Save arrangement',
+    );
+  }
+  function alignDialog() {
+    const items = p.modules.map((m) => [
+      m.id,
+      m.name + ' · X ' + lengthWithUnit(m.x ?? 0) + ', Z ' + lengthWithUnit(m.z ?? 0),
+    ]);
+    const members = items.map(([, label], i) => chk('move-' + i, label, false, true)).join('');
+    formDialog(
+      'Align items',
+      grid(
+        sel('reference', 'Reference item', items, selected),
+        sel(
+          'alignMode',
+          'Alignment',
+          Object.entries(alignModes).map(([key, [label]]) => [key, label]),
+          'back',
+        ),
+      ) +
+        '<fieldset><legend>Items to move</legend>' +
+        members +
+        '</fieldset>',
+      (f) => {
+        const reference = f.get('reference');
+        const ids = p.modules.filter((_, i) => f.has('move-' + i)).map((m) => m.id);
+        let changes;
+        try {
+          changes = alignmentChanges(p.modules, reference, ids, f.get('alignMode'));
+        } catch (error) {
+          msg(ctx, error.message);
+          return false;
+        }
+        const positions = new Map(changes.map((v) => [v.id, v]));
+        record(() => {
+          for (const m of p.modules)
+            if (positions.has(m.id)) {
+              const position = positions.get(m.id);
+              m.x = position.x;
+              m.z = position.z;
+            }
+          selected = reference;
+          part = null;
+        });
+        msg(ctx, changes.length + (changes.length === 1 ? ' item aligned' : ' items aligned'));
+      },
+      'Align items',
+    );
+  }
   function addDialog() {
-    const available = [
-      ...new Map([...(p.cabinetPresets ?? []), ...state.cabinetPresets].map((x) => [x.id, x])).values(),
-    ];
+    const available = savedModules();
     const items = Object.entries(presets)
       .map(([k, v]) => [k, v[0]])
-      .concat(available.map((x) => ['custom:' + x.id, x.name + ' (saved)']));
+      .concat(
+        Object.entries(assemblyTypes).map(([k, label]) => ['assembly:' + k, label]),
+        available.map((x) => ['custom:' + x.id, x.name + ' (saved)']),
+        state.assemblyPresets.map((x) => ['assembly:custom:' + x.id, x.name + ' (saved arrangement)']),
+      );
     formDialog(
       'Add cabinet',
       grid(
         sel('type', 'Preset', items, 'base'),
         fld('name', 'Cabinet name', '', 'text', 'placeholder="Use preset name" maxlength="100"'),
       ),
-      (f) => {
-        const type = f.get('type'),
-          custom = available.find((x) => 'custom:' + x.id === type);
-        const m = custom
-          ? makeModule(custom.module.type, { ...copy(custom.module), id: uid() })
-          : makeModule(type);
-        if (!custom) {
-          const room = { ...defaultRoom(), ...p.room };
-          if (['wall', 'hood'].includes(type)) {
-            m.y = room.wallHeight;
-            m.height = Math.max(150, room.upperHeight - room.wallHeight);
-          }
-          if (m.worktop !== 'none') m.height = room.workHeight - m.topThickness;
-        }
-        m.x = nextX();
-        if (f.get('name')?.trim()) m.name = f.get('name').trim();
-        record(() => {
-          p.modules.push(m);
-          selected = m.id;
-          part = null;
-          page = 'Drawing';
-          cam = null;
-        });
-      },
+      (f) => addItem(f.get('type'), f.get('name')),
       'Add cabinet',
     );
   }
@@ -303,7 +431,7 @@ export function mountDesigner(el, ctx) {
           modes.room = true;
           if (f.has('update'))
             for (const m of p.modules) {
-              if (['wall', 'hood'].includes(m.type)) {
+              if (['wall', 'openUpper', 'hood'].includes(m.type)) {
                 m.y = v.wallHeight;
                 m.height = v.upperHeight - v.wallHeight;
               } else if (['larder', 'fridge', 'pullout'].includes(m.type)) m.height = v.upperHeight;
@@ -328,7 +456,7 @@ export function mountDesigner(el, ctx) {
       (f) => {
         const v = fields(f, ['at', 'sill', 'width', 'height', 'depth']);
         const limit = ['front', 'back'].includes(v.wall) ? p.room.width : p.room.depth;
-        if (v.at + v.width > limit || v.sill + v.height > p.room.height) {
+        if (v.at + v.width > limit + fitEpsilon || v.sill + v.height > p.room.height + fitEpsilon) {
           msg(ctx, 'The feature extends beyond this wall.');
           return false;
         }
@@ -343,10 +471,27 @@ export function mountDesigner(el, ctx) {
   function updateFields(m) {
     const inspectorForm = el.querySelector('#ds-props');
     if (!inspectorForm.reportValidity()) return;
-    const fs = new FormData(inspectorForm),
-      numeric = [...inspectorForm.querySelectorAll('input[type=number]')].map((n) => n.name);
+    const fs = lengthFormData(inspectorForm);
+    if (!fs) return;
+    const numeric = [...inspectorForm.querySelectorAll('input[type=number],input[data-length]')].map(
+      (n) => n.name,
+    );
     const flags = [...inspectorForm.querySelectorAll('input[type=checkbox]')].map((n) => n.name);
     const v = fields(fs, numeric, flags);
+    if (furnitureTypes.includes(m.type)) {
+      const error = frameError({ ...makeModule(m.type, m), ...v });
+      if (error) {
+        msg(ctx, error);
+        return;
+      }
+    }
+    if (
+      m.type === 'blindBase' &&
+      v.blindWidth >= v.width - v.fillLeft - v.fillRight - 2 * v.gap - v.thickness
+    ) {
+      msg(ctx, 'Reduce the blind width to leave an access opening.');
+      return;
+    }
     if (
       v.width <=
       2 * v.thickness +
@@ -359,11 +504,84 @@ export function mountDesigner(el, ctx) {
       return;
     }
 
+    if (
+      getUnits() === 'in' &&
+      [...inspectorForm.querySelectorAll('input[data-length]')].some(
+        (input) => input.value !== input.defaultValue || input.dataset.unitDraft,
+      )
+    )
+      v.cutPrecision = 'exact';
     record(() => Object.assign(m, v));
     msg(ctx, 'Cabinet updated');
   }
   function props(model) {
     const m = model.m;
+    if (m.type === 'custom') {
+      return (
+        '<form id="ds-props">' +
+        section(
+          'Piece dimensions',
+          grid(
+            fld('name', 'Name', m.name, 'text', 'required maxlength="100"'),
+            num('width', 'Width · mm', m.width, 1, 10000),
+            num('height', 'Height · mm', m.height, 1, 10000),
+            num('depth', 'Depth · mm', m.depth, 1, 10000),
+            num('thickness', 'Stock thickness · mm', m.thickness, 1, 150),
+            fld('material', 'Sheet stock', m.material, 'text', 'list="ds-materials" required'),
+            fld('color', 'Finish', m.color, 'color'),
+          ),
+          true,
+        ) +
+        section(
+          'Position',
+          grid(
+            num('x', 'X · mm', m.x, -12000),
+            num('y', 'Elevation · mm', m.y),
+            num('z', 'Z · mm', m.z, -12000),
+          ),
+        ) +
+        '<button class="primary" type="submit">Apply changes</button></form>' +
+        componentList(m) +
+        btn('preset', 'Save as preset')
+      );
+    }
+    if (furnitureTypes.includes(m.type)) {
+      return (
+        '<form id="ds-props">' +
+        section(
+          'Furniture size',
+          grid(
+            fld('name', 'Name', m.name, 'text', 'required maxlength="100"'),
+            num('width', 'Width · mm', m.width, 100),
+            num('height', 'Height · mm', m.height, 100),
+            num('depth', 'Depth · mm', m.depth, 100),
+            m.type === 'diningChair' ? num('seatHeight', 'Seat height · mm', m.seatHeight, 100) : '',
+            num('legInset', 'Leg inset · mm', m.legInset, 0, 600),
+            num('apronHeight', 'Apron height · mm', m.apronHeight, 6, 400),
+          ),
+          true,
+        ) +
+        section(
+          'Boards and finish',
+          grid(
+            fld('material', 'Sheet stock', m.material, 'text', 'list="ds-materials" required'),
+            num('thickness', 'Stock thickness · mm', m.thickness, 6, 60),
+            fld('color', 'Finish', m.color, 'color'),
+          ),
+        ) +
+        section(
+          'Position',
+          grid(
+            num('x', 'X · mm', m.x, -12000),
+            num('y', 'Elevation · mm', m.y),
+            num('z', 'Z · mm', m.z, -12000),
+          ),
+        ) +
+        '<button type="submit" class="primary">Apply changes</button></form><div class="ds-stack">' +
+        btn('preset', 'Save as preset') +
+        '</div>'
+      );
+    }
     return (
       '<form id="ds-props">' +
       section(
@@ -404,7 +622,10 @@ export function mountDesigner(el, ctx) {
       section(
         'Doors and drawers',
         grid(
-          num('doors', 'Door leaves', m.doors, 0, 8),
+          num('doors', 'Door leaves', m.doors, 0, m.type === 'blindBase' ? 1 : 8),
+          m.type === 'blindBase'
+            ? num('blindWidth', 'Blind section width · mm', m.blindWidth, m.thickness)
+            : '',
           sel('hand', 'Single-door hinge', ['left', 'right'], m.hand),
           sel('handle', 'Handle', ['bar', 'push', 'gola', 'none'], m.handle),
           sel('hinge', 'Hinge family', ['Concealed 35 mm', 'Blum CLIP top', 'Emuca cup hinge'], m.hinge),
@@ -509,17 +730,15 @@ export function mountDesigner(el, ctx) {
       model.panels.map((p) => option(p.id, p.label, current.id)).join('') +
       '</select></label>' +
       '<p>' +
-      current.width +
-      ' × ' +
-      current.height +
-      ' × ' +
-      current.thickness +
-      ' mm</p>' +
+      [current.width, current.height, current.thickness].map((v) => formatLength(v)).join(' × ') +
+      ' ' +
+      getUnits() +
+      '</p>' +
       btn('editpart', 'Edit panel', 'edit') +
       '<h3>Drilling</h3>' +
       dataTable(
-        ['Operation', 'X', 'Y', 'Ø'],
-        current.holes.map((h) => [h.kind, h.x, h.y, h.diam]),
+        ['Operation', 'X (' + getUnits() + ')', 'Y (' + getUnits() + ')', 'Ø (' + getUnits() + ')'],
+        current.holes.map((h) => [h.kind, ...[h.x, h.y, h.diam].map((v) => formatLength(v))]),
       ) +
       '<h3>Hardware</h3>' +
       dataTable(
@@ -594,20 +813,29 @@ export function mountDesigner(el, ctx) {
     for (const item of data.hardware) counters.set(item.name, (counters.get(item.name) ?? 0) + item.qty);
     const sag = data.parts
       .filter((x) => x.sag !== undefined)
-      .map((x) => [x.name, x.sag + ' mm', r1(x.width / 200) + ' mm']);
+      .map((x) => [x.name, lengthWithUnit(x.sag), lengthWithUnit(r1(x.width / 200))]);
     return (
       '<div class="ds-report"><h2>Bill of materials</h2>' +
       dataTable(
         ['Board', 'Parts', 'Area', 'Edge band'],
-        data.boards.map((x) => [x.material, x.qty, x.area.toFixed(2) + ' m²', x.banding.toFixed(2) + ' m']),
+        data.boards.map((x) => [
+          x.material,
+          x.qty,
+          areaWithUnit(x.area),
+          distanceValue(x.banding * 1000) + ' ' + distanceUnit(),
+        ]),
       ) +
       btn('swap', 'Replace a board across the project', 'swatch') +
       '<h2>Hardware</h2>' +
       dataTable(['Article', 'Quantity'], [...counters]) +
       '<h2>Purchased parts</h2>' +
       dataTable(
-        ['Item', 'Material', 'Size · mm'],
-        data.bought.map((x) => [x.name, x.material, [x.width, x.height, x.thickness].join(' × ')]),
+        ['Item', 'Material', 'Size · ' + getUnits()],
+        data.bought.map((x) => [
+          x.name,
+          x.material,
+          [x.width, x.height, x.thickness].map((v) => formatLength(v)).join(' × '),
+        ]),
       ) +
       '<h2>Shelf deflection</h2><p>Estimated under self-weight and the cabinet’s specified uniform load. Two-way grillage with configurable support, material modulus and long-term deflection multiplier.</p>' +
       dataTable(['Shelf', 'Estimate', 'Span / 200'], sag) +
@@ -692,24 +920,27 @@ export function mountDesigner(el, ctx) {
     data = buildProject(p);
     const model = data.modules.find((x) => x.m.id === selected) ?? data.modules[0];
     selected = model?.m.id;
+    if (model?.m.type !== lastInspectorType) openDetails = [];
+    lastInspectorType = model?.m.type;
     el.innerHTML =
-      '<section class="ds"><div class="ds-heading"><div><p class="ds-kicker">Cabinet studio</p><h1>3D designer</h1><p>' +
+      '<section class="ds"><div class="ds-heading"><div><p class="ds-kicker">Furniture studio</p><h1>3D designer</h1><p>' +
       esc(p.name || 'Untitled project') +
       ' · ' +
       data.modules.length +
-      ' cabinets · ' +
+      ' items · ' +
       data.parts.length +
       ' panel parts</p></div><div class="ds-actions">' +
       btn('add', 'Add cabinet', 'plus') +
       btn('send', 'Send to cut plan', 'plan', 'class="primary" ' + (!data.parts.length ? 'disabled' : '')) +
       '</div></div>' +
       '<div class="ds-tabs">' +
-      ['Drawing', 'Materials', 'Documents']
+      ['Drawing', 'Catalog', 'Materials', 'Documents']
         .map((v) => btn(v, v, '', 'aria-pressed="' + (page === v) + '"'))
         .join('') +
       '</div>' +
       (page === 'Drawing'
-        ? '<div class="ds-work"><section class="ds-drawing"><div class="ds-toolbar">' +
+        ? gallery.featured() +
+          '<div class="ds-work"><section class="ds-drawing"><div class="ds-toolbar">' +
           ico('undo', 'Undo', 'undo', !history.undo.length) +
           btn('redo', 'Redo', '', 'title="Redo" ' + (!history.redo.length ? 'disabled' : '')) +
           btn('roomEdit', 'Room setup', 'settings') +
@@ -721,7 +952,12 @@ export function mountDesigner(el, ctx) {
           '</div><div class="ds-stage"><canvas tabindex="0" aria-label="3D cabinet drawing. Drag to orbit, scroll to zoom, Shift-drag to pan."></canvas></div>' +
           tools() +
           '<div class="ds-caption"><span>Drag to orbit · Scroll to zoom · Shift-drag to pan</span><span class="ds-readout" role="status"></span></div>' +
-          '<div class="ds-cabinets"><h3>Cabinets</h3><div class="ds-list">' +
+          '<div class="ds-cabinets"><div class="ds-catalog-heading"><h3>Items in drawing</h3>' +
+          '<div class="ds-actions">' +
+          btn('alignItems', 'Align items', '', data.modules.length < 2 ? 'disabled' : '') +
+          btn('saveArrangement', 'Save arrangement', '', !data.modules.length ? 'disabled' : '') +
+          '</div>' +
+          '</div><div class="ds-list">' +
           data.modules
             .map(
               ({ m }) =>
@@ -734,11 +970,9 @@ export function mountDesigner(el, ctx) {
                 '<span>' +
                 esc(m.name) +
                 '</span><small>' +
-                m.width +
-                ' × ' +
-                m.height +
-                ' × ' +
-                m.depth +
+                [m.width, m.height, m.depth].map((v) => formatLength(v)).join(' × ') +
+                ' ' +
+                getUnits() +
                 '</small></button><button data-hide="' +
                 esc(m.id) +
                 '" aria-label="Toggle visibility of ' +
@@ -750,24 +984,26 @@ export function mountDesigner(el, ctx) {
             .join('') +
           '</div></div></section>' +
           '<aside class="ds-prop"><header><h2 translate="no">' +
-          esc(model?.m.name ?? 'Cabinet properties') +
+          esc(model?.m.name ?? 'Design properties') +
           '</h2>' +
-          (model
-            ? ico('copy', 'Duplicate cabinet', 'layers') + ico('delete', 'Remove cabinet', 'trash')
-            : '') +
+          (model ? ico('copy', 'Duplicate item', 'layers') + ico('delete', 'Remove item', 'trash') : '') +
           '</header>' +
           (model
             ? '<div class="ds-subtabs">' +
-              ['Cabinet', 'Parts'].map((v) => toggle(v, v, inspector === v)).join('') +
+              ['Cabinet', 'Parts']
+                .map((v) => toggle(v, v === 'Cabinet' ? 'Properties' : v, inspector === v))
+                .join('') +
               btn('rotate', 'Rotate 90°') +
               btn('snap', 'Snap to run') +
               '</div>' +
               (inspector === 'Cabinet' ? props(model) : partsPanel(model))
-            : '<p>Add a cabinet to set dimensions, hardware and finishes.</p>') +
+            : '<p>Choose a design to see its dimensions, parts and materials.</p>') +
           '</aside></div>'
-        : page === 'Materials'
-          ? summary()
-          : docs()) +
+        : page === 'Catalog'
+          ? gallery.page(catalogGroup, savedModules(), state.assemblyPresets, data.modules.length)
+          : page === 'Materials'
+            ? summary()
+            : docs()) +
       (data.warnings.length
         ? '<details class="ds-warnings"><summary>' +
           data.warnings.length +
@@ -874,15 +1110,19 @@ export function mountDesigner(el, ctx) {
       'Floor plan',
       drawSvg +
         '<p>' +
-        r.width +
+        formatLength(r.width) +
         ' × ' +
-        r.depth +
-        ' mm · ceiling ' +
-        r.height +
-        ' mm</p>' +
+        lengthWithUnit(r.depth) +
+        ' · ceiling ' +
+        lengthWithUnit(r.height) +
+        '</p>' +
         r.features
           .map((f) =>
-            chk('remove-' + f.id, 'Remove ' + f.kind + ' on ' + f.wall + ' wall at ' + f.at + ' mm', false),
+            chk(
+              'remove-' + f.id,
+              'Remove ' + f.kind + ' on ' + f.wall + ' wall at ' + lengthWithUnit(f.at),
+              false,
+            ),
           )
           .join(''),
       (f) => {
@@ -913,6 +1153,7 @@ export function mountDesigner(el, ctx) {
           return false;
         }
         record(() => {
+          if (getUnits() === 'in') m.cutPrecision = 'exact';
           m.width = maxW;
           m.height = Math.min(v.hl, v.hr);
           m.fillLeft = v.scribe;
@@ -942,7 +1183,7 @@ export function mountDesigner(el, ctx) {
       ),
       (f) => {
         const v = fields(f, ['x', 'z', 'width', 'depth']);
-        if (v.x + v.width > top.width || v.z + v.depth > top.height) {
+        if (v.x + v.width > top.width + fitEpsilon || v.z + v.depth > top.height + fitEpsilon) {
           msg(ctx, 'Cutout must fit within the surface.');
           return false;
         }
@@ -1029,9 +1270,32 @@ export function mountDesigner(el, ctx) {
       else msg(ctx, 'The browser could not create the image.');
     }, 'image/png');
   }
+  el.oninput = (e) => {
+    if (e.target.matches('[data-catalog-search]'))
+      gallery.filter(el, e.target.value, catalogGroup, savedModules(), state.assemblyPresets);
+  };
   el.onclick = (e) => {
     const target = e.target.closest('button');
     if (!target || !el.contains(target)) return;
+    if (target.dataset.catalogPage) {
+      gallery.turn(Number(target.dataset.catalogPage));
+      draw();
+      return;
+    }
+    if (target.dataset.catalogGroup) {
+      gallery.reset();
+      catalogGroup = target.dataset.catalogGroup;
+      draw();
+      return;
+    }
+    if (target.dataset.catalogItem) {
+      addItem(target.dataset.catalogItem);
+      return;
+    }
+    if (target.dataset.componentAction && active()?.type === 'custom') {
+      componentAction(target.dataset.componentAction, active(), target.dataset.component, record, ctx.notify);
+      return;
+    }
     if (target.dataset.module) {
       selected = target.dataset.module;
       part = null;
@@ -1055,7 +1319,7 @@ export function mountDesigner(el, ctx) {
       note(action === 'measure' && modes.measure ? 'Choose two corners' : '');
       return;
     }
-    if (['Drawing', 'Materials', 'Documents'].includes(action)) {
+    if (['Drawing', 'Catalog', 'Materials', 'Documents'].includes(action)) {
       page = action;
       draw();
       return;
@@ -1067,6 +1331,10 @@ export function mountDesigner(el, ctx) {
     }
     try {
       switch (action) {
+        case 'alignItems':
+          return alignDialog();
+        case 'saveArrangement':
+          return saveArrangement();
         case 'add':
           return addDialog();
         case 'undo':
@@ -1182,6 +1450,7 @@ export function mountDesigner(el, ctx) {
           );
         }
         case 'copy':
+          if (p.modules.length >= 150) return msg(ctx, 'A local project can contain up to 150 items.');
           return record(() => {
             const v = { ...copy(m), id: uid(), x: nextX(), name: m.name + ' copy' };
             p.modules.push(v);
@@ -1221,11 +1490,18 @@ export function mountDesigner(el, ctx) {
         case 'cutout':
           return setCutout(m);
         case 'preset':
+          if (state.cabinetPresets.length >= 1000)
+            return msg(ctx, 'The preset library has reached its 1,000-entry limit.');
           return formDialog(
             'Save cabinet preset',
             fld('label', 'Preset name', m.name, 'text', 'required maxlength="100"'),
             (f) => {
-              state.cabinetPresets.push({ id: uid(), name: f.get('label').trim(), module: copy(m) });
+              const label = f.get('label').trim();
+              if (!label) {
+                msg(ctx, 'Enter a preset name.');
+                return false;
+              }
+              state.cabinetPresets.push({ id: uid(), name: label, module: copy(m) });
               ctx.save();
               msg(ctx, 'Preset saved to this workspace');
             },
@@ -1254,7 +1530,7 @@ export function mountDesigner(el, ctx) {
           saveFile(
             p,
             'router-' + b.key + '.' + action,
-            routerFile(b, action, Number(input.value)),
+            routerFile(b, action, readLengthInput(input)),
             action === 'svg' ? 'image/svg+xml' : 'application/dxf',
           );
           return;
@@ -1309,9 +1585,42 @@ export function mountDesigner(el, ctx) {
   };
   window.addEventListener('keydown', shortcut);
   draw();
-  return () => {
+  function cleanup() {
     view?.dispose();
     el.onclick = null;
     window.removeEventListener('keydown', shortcut);
+  }
+  cleanup.refreshUnits = () => {
+    const drafts = new Map();
+    for (const input of el.querySelectorAll('input[name],select[name],textarea[name]')) {
+      if (input.dataset.length) {
+        if (input.value === input.defaultValue && !input.dataset.unitDraft) continue;
+        try {
+          drafts.set(input.name, { mm: readLengthInput(input) });
+        } catch (error) {
+          if (input.closest('details')) input.closest('details').open = true;
+          input.setCustomValidity(error.message);
+          input.addEventListener('input', () => input.setCustomValidity(''), { once: true });
+          input.reportValidity();
+          return false;
+        }
+      } else drafts.set(input.name, { value: input.value, checked: input.checked });
+    }
+    draw();
+    for (const input of el.querySelectorAll('input[name],select[name],textarea[name]')) {
+      const draft = drafts.get(input.name);
+      if (!draft) continue;
+      if (Object.hasOwn(draft, 'mm')) {
+        input.value = input.defaultValue = formatLength(draft.mm);
+        input.dataset.mm = draft.mm;
+        input.dataset.unitDraft = 'true';
+      } else {
+        input.value = draft.value;
+        if (input.type === 'checkbox') input.checked = draft.checked;
+      }
+    }
+    note('Dimensions in ' + (getUnits() === 'in' ? 'inches' : 'millimetres'));
+    return true;
   };
+  return cleanup;
 }

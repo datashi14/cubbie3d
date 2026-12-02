@@ -30,3 +30,25 @@ test('translation preserves numeric identifiers, units and unknown text', () => 
   assert.equal(translate('Projects'), 'Projects');
   assert.equal(setLocale('invalid'), 'en');
 });
+
+test('local design navigation, materials, catalog and cut review use each supported language', () => {
+  for (const locale of Object.keys(locales).filter((lang) => lang !== 'en')) {
+    for (const label of [
+      'Before cutting',
+      'Material library',
+      'Browse catalog',
+      'My designs',
+      'Starting layout',
+      'Save arrangement',
+      'Update cut list',
+      'Use in cut planner',
+      'Find material',
+      'Download offer',
+    ]) {
+      assert.notEqual(translate(label, locale), label);
+    }
+    assert.ok(translate('Actual thickness (in)', locale).endsWith(' (in)'));
+    assert.ok(translate('Price per blank (USD)', locale).endsWith(' (USD)'));
+  }
+  assert.equal(translate('Add Dining chair', 'de'), 'Esszimmerstuhl hinzufügen');
+});

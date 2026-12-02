@@ -17,12 +17,12 @@ let current = 'en',
 const originals = new WeakMap(),
   attributeOriginals = new WeakMap();
 const skip =
-  '[translate=no],[data-i18n-skip],[contenteditable]:not([contenteditable=false]),script,style,svg,canvas,pre,code,textarea,datalist,#interface-language,#print-area,.op-card h2,.op-share,.op-proposal,.op-document,.op-offer-preview,.shared,.project-tag,.ds-object [data-module],.ds-prop>header h2,.ds-warnings,.ds-readout,.library-item strong,.project-card h2,.project-card h3,.ai-examples';
+  '[translate=no],[data-i18n-skip],[contenteditable]:not([contenteditable=false]),script,style,svg,canvas,pre,code,textarea,datalist,#interface-language,#print-area,.op-card h2,.op-share,.op-proposal,.op-document,.op-offer-preview,.shared,.project-tag,.ds-object [data-module],.ds-prop>header h2,.ds-warnings,.ds-readout,.library-item strong,.project-card h2,.project-card h3,.ai-examples,.mat-item,.mat-detail h2,[data-catalog-item^="custom:"],[data-catalog-item^="assembly:custom:"],option[value^="custom:"],option[value^="assembly:custom:"],select[name=family] option:not([value=""])';
 const fields =
-  'button,a,label,legend,h1,h2,h3,h4,summary,th,option,[data-i18n],.nav-title,.version span,.crumb,#saved,.metric-label,.metric-note,.legend,.ds-kicker,.ds-caption,.op-card>header>small,.part-panel tr[data-id]>td:nth-child(5),.part-panel td[colspan],.op-stat>span,.op-empty,.empty-map,.page-title p,.help-card p,.op-top p,#provider,.bw-account>p,.account-card>p';
+  'button,a,label,legend,h1,h2,h3,h4,summary,th,option,[data-i18n],.nav-title,.version span,.crumb,#saved,.metric-label,.metric-note,.legend,.ds-kicker,.ds-caption,.op-card>header>small,.part-panel tr[data-id]>td:nth-child(5),.part-panel td[colspan],.op-stat>span,.op-empty,.empty-map,.page-title p,.help-card p,.op-top p,#provider,.bw-account>p,.account-card>p,.mat-detail dt,.review-section>p';
 const attributes = ['aria-label', 'title', 'placeholder'];
 const allowedOptions =
-  'select[name=strategy],select[name=kind],select[name=source],select[name=handle],select[name=joint],select[name=appliance],select[name=runner],select[name=back],select[name=sheen],select[name=legMode],select[name=worktop],select[name=hand],select[name=grain],select[name=wall],select[name=feature],select#sheet';
+  'select[name=strategy],select[name=kind],select[name=source],select[name=handle],select[name=joint],select[name=appliance],select[name=runner],select[name=back],select[name=sheen],select[name=legMode],select[name=worktop],select[name=hand],select[name=grain],select[name=wall],select[name=feature],select[name=layout],select[name=target],select[name=family],select#measure-units,select#sheet';
 const numberPhrases = [
   [/^Sheet (\d+)$/, ['Sheet $1', 'Platte $1', 'Tablero $1', 'Płyta $1', 'Placa $1', 'Лист $1']],
   [
@@ -48,6 +48,17 @@ const numberPhrases = [
     ],
   ],
   [
+    /^([\d., \u202f ]+) ft of edge banding$/,
+    [
+      '$1 ft of edge banding',
+      '$1 ft Kantenband',
+      '$1 ft de canto',
+      '$1 ft obrzeża',
+      '$1 ft de orla',
+      '$1 ft кромки',
+    ],
+  ],
+  [
     /^Apply (\d+) changes$/,
     [
       'Apply $1 changes',
@@ -66,9 +77,21 @@ export function translate(source, locale = current) {
   const key = source.trim();
   let value = dictionary.get(key)?.[index];
   if (!value) {
-    const unit = key.match(/^(.*?)((?: · (?:mm|MPa|kg\/m²))| \((?:mm|%|[A-Z]{3})\))$/);
+    const unit = key.match(/^(.*?)((?: · (?:mm|in|MPa|kg\/m²))| \((?:mm|in|%|[A-Z]{3})\))$/);
     const label = unit && dictionary.get(unit[1])?.[index];
     if (label) value = label + unit[2];
+  }
+  if (!value && key.startsWith('Add ')) {
+    const item = dictionary.get(key.slice(4));
+    if (item)
+      value = [
+        null,
+        item[index] + ' hinzufügen',
+        'Añadir ' + item[index],
+        'Dodaj: ' + item[index],
+        'Adicionar ' + item[index],
+        'Добавить: ' + item[index],
+      ][index];
   }
   if (!value && key.startsWith('Open ')) {
     const route = dictionary.get(key.slice(5));

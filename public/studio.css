@@ -907,3 +907,69 @@ tr:last-child td {
 .bw-dialog footer {
   bottom: 0;
 }
+
+#measure-units {
+  width: auto;
+  height: 34px;
+  padding: 0 8px;
+  font: inherit;
+  color: var(--text, #23463c);
+  background: white;
+  border: 1px solid #cbd7d0;
+  border-radius: 6px;
+}
+#new-project {
+  white-space: nowrap;
+}
+@media (max-width: 650px) {
+  .topbar .crumb span,
+  .topbar .crumb i,
+  .topbar .saved {
+    display: none;
+  }
+  .top-right {
+    gap: 5px;
+  }
+  .topbar .crumb {
+    min-width: 0;
+  }
+  .topbar {
+    gap: 6px;
+  }
+  .topbar .crumb strong {
+    font-size: 12px;
+  }
+}
+.review-grid {
+  display: grid;
+  gap: 14px;
+  max-width: 1000px;
+}
+.review-section {
+  padding: 20px;
+}
+.review-section header,
+.review-section li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.review-section h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.review-section p {
+  margin: 10px 0 0;
+}
+.review-section ul {
+  padding: 0;
+  list-style: none;
+}
+.review-section li {
+  padding: 8px 0;
+  border-top: 1px solid #dce3de;
+}
+.review-section button {
+  flex: none;
+}

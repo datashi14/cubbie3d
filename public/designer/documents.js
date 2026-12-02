@@ -1,4 +1,8 @@
 import { footprint } from './model.js';
+import { formatLength, getUnits, lengthWithUnit } from '../units.js';
+
+const dimensions = (...lengths) => lengths.map((value) => formatLength(value)).join(' × ') + ' ' + getUnits();
+
 export const esc = (v) =>
   String(v ?? '').replace(
     /[&<>"']/g,
@@ -235,13 +239,13 @@ function diagram(p) {
     '" y="' +
     (h + 15) +
     '" text-anchor="middle" font-size="11">' +
-    p.width +
-    ' mm</text><text x="' +
-    (w + 3) +
-    '" y="' +
+    lengthWithUnit(p.width) +
+    '</text><text transform="translate(' +
+    (w + 16) +
+    ' ' +
     h / 2 +
-    '" font-size="11">' +
-    p.height +
+    ') rotate(-90)" text-anchor="middle" font-size="11">' +
+    lengthWithUnit(p.height) +
     '</text></svg>'
   );
 }
@@ -259,11 +263,11 @@ export function drillingHtml(project, data, opts = {}) {
     groups.length +
     ' ' +
     l[7] +
-    ' · mm</p><p>Face coordinates use the panel axes shown. For edge bores X is measured across thickness and Y along the edge. Set up a test piece for purchased fittings.</p><ul>' +
+    ' · ' +
+    getUnits() +
+    '</p><p>Face coordinates use the panel axes shown. For edge bores X is measured across thickness and Y along the edge. Set up a test piece for purchased fittings.</p><ul>' +
     data.modules
-      .map(
-        (x) => '<li>' + esc(x.m.name) + ' · ' + [x.m.width, x.m.height, x.m.depth].join(' × ') + ' mm</li>',
-      )
+      .map((x) => '<li>' + esc(x.m.name) + ' · ' + dimensions(x.m.width, x.m.height, x.m.depth) + '</li>')
       .join('') +
     '</ul></article>';
   return (
@@ -286,8 +290,8 @@ export function drillingHtml(project, data, opts = {}) {
           '　' +
           l[10] +
           ' · ' +
-          [p.width, p.height, p.thickness].join(' × ') +
-          ' mm　' +
+          dimensions(p.width, p.height, p.thickness) +
+          '　' +
           l[2] +
           ' · ' +
           instances.length +
@@ -304,7 +308,7 @@ export function drillingHtml(project, data, opts = {}) {
             .map(
               (v, i) =>
                 '<tr>' +
-                [i + 1, v.face, v.kind, v.x, v.y, v.diam, v.depth]
+                [i + 1, v.face, v.kind, ...[v.x, v.y, v.diam, v.depth].map((value) => formatLength(value))]
                   .map((x) => '<td>' + esc(x) + '</td>')
                   .join('') +
                 '</tr>',
@@ -332,8 +336,8 @@ export function stoneHtml(project, data, lang = 'en') {
         '</h2><p>' +
         esc(data.modules.find((x) => x.m.id === p.moduleId)?.m.name) +
         ' · ' +
-        [p.width, p.height, p.thickness].join(' × ') +
-        ' mm</p>' +
+        dimensions(p.width, p.height, p.thickness) +
+        '</p>' +
         diagram(p) +
         '<p>' +
         l[12] +
@@ -342,14 +346,12 @@ export function stoneHtml(project, data, lang = 'en') {
           .map(
             (c) =>
               '<p>Cutout X ' +
-              esc(c.x) +
+              formatLength(c.x) +
               ' / Z ' +
-              esc(c.z) +
+              formatLength(c.z) +
               ' · ' +
-              esc(c.width) +
-              ' × ' +
-              esc(c.depth) +
-              ' mm</p><p>Verify the supplied sink or hob template and its corner radii.</p>',
+              dimensions(c.width, c.depth) +
+              '</p><p>Verify the supplied sink or hob template and its corner radii.</p>',
           )
           .join('') +
         '</article>',
@@ -377,6 +379,8 @@ export function routerFile(panel, format = 'svg', depth = 100) {
   const pts = notchPoints(panel, depth);
   if (format === 'dxf') {
     const lines = [
+      '999',
+      'Cubbie3D: contour coordinates in millimetres',
       '0',
       'SECTION',
       '2',
@@ -494,9 +498,9 @@ export function elevationSvg(project, data, angle = 0, note = '') {
           '" y="' +
           (y - 12) +
           '">' +
-          m.width +
+          formatLength(m.width) +
           ' × ' +
-          m.height +
+          formatLength(m.height) +
           '</text><text text-anchor="middle" x="' +
           (x + m.width / 2) +
           '" y="' +
@@ -511,7 +515,9 @@ export function elevationSvg(project, data, angle = 0, note = '') {
     (h + pad) +
     '">' +
     esc(note || project.name) +
-    ' · mm</text></g></svg>'
+    ' · ' +
+    getUnits() +
+    '</text></g></svg>'
   );
 }
 export function saveFile(project, suffix, data, type) {

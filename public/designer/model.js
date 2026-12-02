@@ -1,9 +1,22 @@
+import { cleanMm, fitEpsilon, rangesOverlap } from '../measurement.js';
+import { startingPanels, buildCustom } from './custom.js';
 import { drawerKits } from './drawer-kits.js';
 import { combineRuns } from './runs.js';
 import { plateSag } from './sag.js';
+import { buildFrame, furnitureTypes } from './furniture.js';
 // All production geometry uses millimetres. X is cabinet width, Y is height,
 // and Z increases from the back to the front of an unrotated module.
 export const presets = {
+  custom: ['Custom furniture', 800, 750, 450, 0, 0, 0],
+  blindBase: ['Blind corner base', 1100, 870, 560, 1, 0, 0],
+  doubleBase: ['Double-door base', 900, 870, 560, 2, 0, 1],
+  openUpper: ['Open upper cabinet', 600, 720, 340, 0, 0, 2],
+  closetTower: ['Hanging closet tower', 800, 2100, 550, 0, 0, 0],
+  closetShelves: ['Closet shelf tower', 600, 2100, 550, 0, 0, 5],
+  diningTable: ['Dining table', 1500, 750, 850, 0, 0, 0],
+  coffeeTable: ['Coffee table', 1000, 430, 580, 0, 0, 0],
+  diningChair: ['Dining chair', 450, 850, 480, 0, 0, 0],
+  bench: ['Entry bench', 1100, 450, 400, 0, 0, 0],
   base: ['Base cabinet', 600, 870, 560, 1, 0, 1],
   drawers: ['Drawer bank', 600, 870, 560, 0, 3, 0],
   sink: ['Sink base', 800, 870, 560, 2, 0, 0],
@@ -28,8 +41,17 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 export function makeModule(type = 'base', values = {}) {
   if (!Object.hasOwn(presets, type)) type = 'base';
   const [name, width, height, depth, doors, drawers, shelves] = presets[type];
-  const hanging = ['wall', 'hood', 'tv'].includes(type);
-  const kitchen = ['base', 'drawers', 'sink', 'oven', 'dishwasher', 'island'].includes(type);
+  const hanging = ['wall', 'hood', 'openUpper', 'tv'].includes(type);
+  const kitchen = [
+    'base',
+    'blindBase',
+    'doubleBase',
+    'drawers',
+    'sink',
+    'oven',
+    'dishwasher',
+    'island',
+  ].includes(type);
   return {
     id: uid(),
     type,
@@ -58,9 +80,9 @@ export function makeModule(type = 'base', values = {}) {
     topThickness: 30,
     sections: 1,
     adjustable: true,
-    rail: type === 'wardrobe',
+    rail: type === 'wardrobe' || type === 'closetTower',
     joint: 'screw',
-    hand: 'left',
+    hand: type === 'blindBase' ? 'right' : 'left',
     inset: false,
     gap: 2,
     handle: 'bar',
@@ -92,6 +114,26 @@ export function makeModule(type = 'base', values = {}) {
     pullSpacing: 96,
     paintRAL: '',
     sheen: 'Matt',
+    ...(type === 'blindBase' ? { blindWidth: 620 } : {}),
+    ...(furnitureTypes.includes(type)
+      ? {
+          back: 'none',
+          legInset: type === 'diningChair' ? 0 : 25,
+          apronHeight: type === 'diningChair' ? 65 : 80,
+          ...(type === 'diningChair' ? { seatHeight: 450 } : {}),
+        }
+      : {}),
+    ...(type === 'custom'
+      ? {
+          components: startingPanels(
+            values.width ?? width,
+            values.height ?? height,
+            values.depth ?? depth,
+            values.thickness ?? 18,
+          ),
+          back: 'none',
+        }
+      : {}),
     ...values,
     type,
   };
@@ -112,7 +154,12 @@ export const defaultRoom = () => ({
 });
 export function footprint(m) {
   const side = ((m.angle % 180) + 180) % 180 === 90;
-  return { x: m.x, z: m.z, width: side ? m.depth : m.width, depth: side ? m.width : m.depth };
+  return {
+    x: Number(m.x ?? 0),
+    z: Number(m.z ?? 0),
+    width: Number(side ? m.depth : m.width),
+    depth: Number(side ? m.width : m.depth),
+  };
 }
 export function worldPoint(m, [x, y, z]) {
   switch (((m.angle % 360) + 360) % 360) {
@@ -168,6 +215,9 @@ export function buildModule(input) {
   ]) {
     m[key] = Number.isFinite(Number(m[key])) ? Number(m[key]) : 0;
   }
+  for (const key of ['seatHeight', 'apronHeight', 'legInset', 'blindWidth']) {
+    if (Object.hasOwn(m, key)) m[key] = Number(m[key]);
+  }
   const W = m.width,
     H = m.height,
     D = m.depth,
@@ -183,6 +233,30 @@ export function buildModule(input) {
     solids.push(s);
     return s;
   };
+  const exactCuts =
+    m.cutPrecision === 'exact' ||
+    m.type === 'custom' ||
+    [
+      'width',
+      'height',
+      'depth',
+      'thickness',
+      'backThickness',
+      'gap',
+      'legHeight',
+      'fillLeft',
+      'fillRight',
+      'backset',
+      'seatHeight',
+      'apronHeight',
+      'legInset',
+      'blindWidth',
+      'topThickness',
+      'overhang',
+      'splash',
+      'pelmet',
+      'topBox',
+    ].some((key) => Number.isFinite(m[key]) && !Number.isInteger(m[key]));
   function board(key, name, axis, x, y, z, w, h, d, opts = {}) {
     if (Math.min(w, h, d) < 1) {
       addWarn(name + ' has insufficient clearance');
@@ -206,26 +280,33 @@ export function buildModule(input) {
       return null;
     }
     const [width, height, thickness] = axis === 'xy' ? [w, h, d] : axis === 'zy' ? [d, h, w] : [w, d, h];
+    const material = override.material ?? opts.material ?? m.material;
+    const caseStock =
+      !override.material && material === m.material && opts.kind !== 'front' && opts.kind !== 'back';
+    const recipeGrain =
+      !override.material && opts.kind === 'back' ? m.backGrain : caseStock ? m.caseGrain : undefined;
+    const cutLength = exactCuts || !Number.isInteger(dw) || !Number.isInteger(dh) ? cleanMm : Math.floor;
     const panel = {
       id: m.id + ':' + key,
       key,
       moduleId: m.id,
       name: m.name + ' / ' + name,
       label: name,
-      width: Math.floor(width),
-      height: Math.floor(height),
+      width: cutLength(width),
+      height: cutLength(height),
       thickness,
       qty: 1,
       grain:
         override.grain ??
+        opts.grain ??
         (axis === 'zy' || key.startsWith('door') || key.startsWith('fill') ? 'height' : 'width'),
-      rotate: override.rotate ?? opts.rotate ?? false,
+      rotate: override.rotate ?? (recipeGrain ? recipeGrain === 'none' : (opts.rotate ?? false)),
       edges:
         override.edges ??
         opts.edges ??
         (axis === 'zy' ? [false, true, false, false] : [true, false, false, false]),
-      material: override.material ?? opts.material ?? m.material,
-      band: override.band ?? '',
+      material,
+      band: override.band ?? (caseStock ? (m.caseBand ?? '') : ''),
       holes: [],
       ops: [],
       axis,
@@ -250,19 +331,38 @@ export function buildModule(input) {
     });
     return panel;
   }
+  function machiningLength(panel) {
+    return exactCuts || [panel.width, panel.height, m.pullSpacing].some((value) => !Number.isInteger(value))
+      ? cleanMm
+      : r1;
+  }
   function drill(panel, x, y, diam, depth, kind, face = 'inside') {
     if (!panel) return;
     const orientation = ['left edge', 'right edge', 'top edge', 'bottom edge'].includes(face);
     const maxX = orientation ? panel.thickness : panel.width;
     const maxY = face === 'top edge' || face === 'bottom edge' ? panel.width : panel.height;
-    if (x < diam / 2 || y < diam / 2 || x > maxX - diam / 2 || y > maxY - diam / 2) {
+    if (
+      x + fitEpsilon < diam / 2 ||
+      y + fitEpsilon < diam / 2 ||
+      x > maxX - diam / 2 + fitEpsilon ||
+      y > maxY - diam / 2 + fitEpsilon
+    ) {
       addWarn(panel.label + ' needs a revised ' + kind + ' position');
       return;
     }
-    panel.holes.push({ x: r1(x), y: r1(y), diam, depth, kind, face });
+    const length = machiningLength(panel);
+    panel.holes.push({ x: length(x), y: length(y), diam, depth, kind, face });
+  }
+  if (m.type === 'custom') {
+    buildCustom(m, board, addWarn);
+    return { m, panels, solids, hardware, bought, warnings };
   }
   if (Math.min(W, H, D) < 80 || t < 6 || 2 * t >= Math.min(W, D, H)) {
     addWarn('Invalid carcass dimensions');
+    return { m, panels, solids, hardware, bought, warnings };
+  }
+  if (furnitureTypes.includes(m.type)) {
+    buildFrame(m, board, addWarn);
     return { m, panels, solids, hardware, bought, warnings };
   }
   const leg = clamp(m.legHeight, 0, H / 2),
@@ -363,7 +463,7 @@ export function buildModule(input) {
         backT,
         {
           material: m.backMaterial,
-          color: '#b8ae98',
+          color: m.backColor ?? '#b8ae98',
           kind: 'back',
           edges: [false, false, false, false],
           rotate: true,
@@ -590,13 +690,38 @@ export function buildModule(input) {
     }
     if (m.pullout) addHardware('PULL-OUT', 'Pull-out pantry insert', 1);
   }
-  const insert = m.inset ? t : 0,
-    count = clamp(Math.floor(m.doors), 0, 8);
-  const frontRange = boxW - insert * 2,
+  const insert = m.inset ? t : 0;
+  const blind = m.type === 'blindBase';
+  const count = clamp(Math.floor(m.doors), 0, blind ? 1 : 8);
+  // The fixed panel is on the side opposite the access-door hinge.
+  const blindWidth = blind ? clamp(Number(m.blindWidth) || 620, t, boxW - 2 * insert - 3 * g - t) : 0;
+  if (blind) {
+    if (blindWidth !== m.blindWidth || boxW - blindWidth < 300)
+      addWarn('Verify access-door width and clearance at the inside corner');
+    if (m.drawers > 0) addWarn('A blind corner needs a clear access opening for the return cabinet');
+    const start = m.hand === 'right' ? left + insert + g : W - right - insert - blindWidth;
+    const cover = board(
+      'blind-cover',
+      'Fixed blind corner front',
+      'xy',
+      start,
+      leg + insert + g,
+      m.inset ? D - t : D,
+      blindWidth - g,
+      boxH - 2 * (g + insert),
+      t,
+      { ...front },
+    );
+    cover?.ops.push({
+      kind: 'Inside corner',
+      note: 'Fit the fixed blank across the blind section. Confirm return cabinet and handle clearance before fixing.',
+    });
+  }
+  const frontRange = boxW - insert * 2 - blindWidth,
     frontW = (frontRange - (count + 1) * g) / Math.max(1, count);
   if (!['Oven', 'Refrigerator'].includes(m.appliance))
     for (let n = 0; n < count; n++) {
-      const x = left + insert + g + n * (frontW + g),
+      const x = left + insert + g + (blind && m.hand === 'right' ? blindWidth : 0) + n * (frontW + g),
         y = leg + insert + g,
         h = boxH - 2 * (g + insert) - (m.handle === 'gola' ? 30 : 0),
         z = m.inset ? D - t : D;
@@ -682,11 +807,12 @@ export function buildModule(input) {
       purchased('splash', 'Splashback', 'Splashback', W, m.splash, 15, stone ? 'Stone' : 'Laminate');
     }
     if (['Sink', 'Hob'].includes(m.appliance)) {
+      const cutoutLength = exactCuts ? cleanMm : Math.round;
       const cut = m.cutout ?? {
-        x: Math.round(W * 0.15),
-        z: Math.round(dep * 0.15),
-        width: Math.round(W * 0.7),
-        depth: Math.round(dep * 0.67),
+        x: cutoutLength(W * 0.15),
+        z: cutoutLength(dep * 0.15),
+        width: cutoutLength(W * 0.7),
+        depth: cutoutLength(dep * 0.67),
       };
       const panel = panels.find((p) => p.key === 'wt') ?? bought.find((p) => p.id === m.id + ':top');
       if (panel) {
@@ -707,7 +833,12 @@ export function buildModule(input) {
         });
       }
       solid(m.appliance, cut.x, H + h, cut.z, cut.width, 3, cut.depth, '#505553', { kind: 'appliance' });
-      if (cut.x < 0 || cut.z < 0 || cut.x + cut.width > W || cut.z + cut.depth > dep)
+      if (
+        cut.x < 0 ||
+        cut.z < 0 ||
+        cut.x + cut.width > W + fitEpsilon ||
+        cut.z + cut.depth > dep + fitEpsilon
+      )
         addWarn('Appliance cutout extends outside the worktop');
     }
     if (m.type === 'island' && stone)
@@ -770,7 +901,8 @@ export function buildModule(input) {
         const step = (boxH - 2 * t) / drawerCount;
         for (let i = 1; i < drawerCount; i++) {
           const centre = t + i * step;
-          p.notches.push({ bottom: r1(centre - 22), top: r1(centre + 22), depth: 22 });
+          const length = machiningLength(p);
+          p.notches.push({ bottom: length(centre - 22), top: length(centre + 22), depth: 22 });
         }
         addHardware('GOLA-C', 'Intermediate profile, ' + boxW + ' mm', Math.max(0, drawerCount - 2));
       }
@@ -805,11 +937,11 @@ export function buildProject(project = {}) {
   modules.forEach(({ m }, i) => {
     const a = footprint(m);
     if (
-      a.x < 0 ||
-      a.z < 0 ||
-      a.x + a.width > room.width ||
-      a.z + a.depth > room.depth ||
-      m.y + m.height + m.topBox + (m.worktop === 'none' ? 0 : m.topThickness) > room.height
+      a.x < -fitEpsilon ||
+      a.z < -fitEpsilon ||
+      a.x + a.width > room.width + fitEpsilon ||
+      a.z + a.depth > room.depth + fitEpsilon ||
+      m.y + m.height + m.topBox + (m.worktop === 'none' ? 0 : m.topThickness) > room.height + fitEpsilon
     )
       warnings.push({ moduleId: m.id, text: m.name + ' · Extends beyond room envelope' });
     const frontHits = new Set(),
@@ -847,24 +979,18 @@ export function buildProject(project = {}) {
       const fx = along ? f.at : f.wall === 'left' ? 0 : room.width - dist,
         fz = along ? (f.wall === 'back' ? 0 : room.depth - dist) : f.at;
       if (
-        a.x < fx + (along ? f.width : dist) &&
-        a.x + a.width > fx &&
-        a.z < fz + (along ? dist : f.width) &&
-        a.z + a.depth > fz &&
-        m.y < f.sill + f.height &&
-        m.y + m.height > f.sill
+        rangesOverlap(a.x, a.width, fx, along ? f.width : dist) &&
+        rangesOverlap(a.z, a.depth, fz, along ? dist : f.width) &&
+        rangesOverlap(m.y, m.height, f.sill, f.height)
       )
         warnings.push({ moduleId: m.id, text: m.name + ' · Conflicts with room column' });
     }
     for (const { m: b } of modules.slice(0, i)) {
       const f = footprint(b);
       if (
-        a.x < f.x + f.width &&
-        a.x + a.width > f.x &&
-        a.z < f.z + f.depth &&
-        a.z + a.depth > f.z &&
-        m.y < b.y + b.height &&
-        m.y + m.height > b.y
+        rangesOverlap(a.x, a.width, f.x, f.width) &&
+        rangesOverlap(a.z, a.depth, f.z, f.depth) &&
+        rangesOverlap(m.y, m.height, b.y, b.height)
       )
         warnings.push({ moduleId: m.id, text: m.name + ' overlaps ' + b.name });
     }

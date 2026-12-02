@@ -1,3 +1,4 @@
+import { lengthFormData } from './units.js';
 export const esc = (value) =>
   String(value ?? '').replace(
     /[&<>"']/g,
@@ -62,7 +63,8 @@ export function formDialog(title, html, submit, label = 'Save changes') {
   d.onclose = () => d.remove();
   d.querySelector('form').onsubmit = (e) => {
     e.preventDefault();
-    if (submit(new FormData(e.target)) !== false) d.close();
+    const data = lengthFormData(e.target);
+    if (data && submit(data) !== false) d.close();
   };
   d.showModal();
 }

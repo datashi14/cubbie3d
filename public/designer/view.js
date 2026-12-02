@@ -1,3 +1,5 @@
+import { cleanMm } from '../measurement.js';
+import { getUnits, formatLength, lengthWithUnit } from '../units.js';
 import { worldPoint, footprint } from './model.js';
 const faces = [
   [0, 3, 2, 1],
@@ -84,7 +86,7 @@ export function createView(canvas, data, options = {}) {
       c.fillStyle = '#646b60';
       c.font = '16px system-ui';
       c.textAlign = 'center';
-      c.fillText('Add a cabinet to start your drawing', w / 2, h / 2);
+      c.fillText('Choose a design to start your drawing', w / 2, h / 2);
       return;
     }
     const footprints = modules.map(({ m }) => ({ ...footprint(m), m }));
@@ -273,7 +275,11 @@ export function createView(canvas, data, options = {}) {
         c.textAlign = 'center';
         c.font = '600 12px system-ui';
         c.fillStyle = '#355c4b';
-        c.fillText(options.dims ? p.m.width + ' mm' : p.m.name, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 8);
+        c.fillText(
+          options.dims ? lengthWithUnit(p.m.width) : p.m.name,
+          (a[0] + b[0]) / 2,
+          (a[1] + b[1]) / 2 - 8,
+        );
       }
     for (const p of measurePoints) {
       const [x, y] = project(p);
@@ -287,10 +293,10 @@ export function createView(canvas, data, options = {}) {
       line([a, b], '#ac4b2d', 2);
       c.fillStyle = '#64301e';
       c.font = 'bold 13px system-ui';
-      c.fillText(distance() + ' mm', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 5);
+      c.fillText(lengthWithUnit(distance()), (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 5);
     }
   }
-  const distance = () => Math.round(Math.hypot(...measurePoints[0].map((v, i) => measurePoints[1][i] - v)));
+  const distance = () => Math.hypot(...measurePoints[0].map((v, i) => measurePoints[1][i] - v));
   function down(e) {
     if (e.button !== 0 && e.button !== 2) return;
     drag = { x: e.clientX, y: e.clientY, cam: { ...cam }, pan: e.shiftKey || e.button === 2, moved: false };
@@ -316,8 +322,9 @@ export function createView(canvas, data, options = {}) {
         cs = Math.cos(cam.yaw),
         sn = Math.sin(cam.yaw);
       const m = drag.module;
-      m.x = Math.round((drag.start[0] + vx * cs - vz * sn) / 5) * 5;
-      m.z = Math.round((drag.start[1] + vx * sn + vz * cs) / 5) * 5;
+      const increment = getUnits() === 'in' ? 25.4 / 8 : 5;
+      m.x = cleanMm(Math.round((drag.start[0] + vx * cs - vz * sn) / increment) * increment);
+      m.z = cleanMm(Math.round((drag.start[1] + vx * sn + vz * cs) / increment) * increment);
       const f = footprint(m),
         xs = [0, data.room.width - f.width],
         zs = [0, data.room.depth - f.depth];
@@ -332,7 +339,7 @@ export function createView(canvas, data, options = {}) {
         pos;
       m.x = snap(m.x, xs);
       m.z = snap(m.z, zs);
-      options.onMeasure?.('X ' + m.x + ' / Z ' + m.z + ' mm');
+      options.onMeasure?.('X ' + formatLength(m.x) + ' / Z ' + lengthWithUnit(m.z));
     } else if (drag.pan) {
       cam.dx = drag.cam.dx + dx;
       cam.dy = drag.cam.dy + dy;
@@ -365,7 +372,9 @@ export function createView(canvas, data, options = {}) {
         if (measurePoints.length === 2) measurePoints = [];
         measurePoints.push(a.world);
         paint();
-        options.onMeasure?.(measurePoints.length === 2 ? distance() + ' mm' : 'Choose the second corner');
+        options.onMeasure?.(
+          measurePoints.length === 2 ? lengthWithUnit(distance()) : 'Choose the second corner',
+        );
       }
     } else if (hit) options.onPick?.(hit.m.id, hit.s.panelId);
   }

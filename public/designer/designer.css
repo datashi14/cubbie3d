@@ -382,3 +382,141 @@
     padding: 0.65rem;
   }
 }
+
+.ds-featured {
+  margin-bottom: 1rem;
+}
+.ds-catalog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+.ds-catalog-heading h2,
+.ds-catalog-heading h3 {
+  margin: 0;
+}
+.ds-catalog-heading button {
+  padding: 0.3rem 0.65rem;
+}
+.ds-featured-items,
+.ds-gallery {
+  display: grid;
+  gap: 0.5rem;
+}
+.ds-featured-items {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.ds .ds-tile {
+  display: flex;
+  min-width: 0;
+  gap: 0.5rem;
+  padding: 0;
+  overflow: hidden;
+  justify-content: flex-start;
+  text-align: left;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.ds .ds-tile:hover {
+  border-color: #5b795f;
+  background: #f5f7f0;
+}
+.ds-tile img {
+  display: block;
+  width: 41%;
+  max-width: 78px;
+  height: auto;
+  flex: none;
+}
+.ds-tile span {
+  overflow-wrap: anywhere;
+  padding: 0.4rem 0.3rem 0.4rem 0;
+}
+.ds-tile b {
+  display: none;
+}
+.ds-catalog {
+  padding: 1rem;
+}
+.ds-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.85rem 0 1.15rem;
+}
+.ds-gallery {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr));
+  gap: 0.8rem;
+}
+.ds-gallery .ds-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0;
+  align-content: start;
+}
+.ds-gallery img {
+  grid-column: 1 / -1;
+  height: auto;
+  width: 100%;
+  max-width: none;
+}
+.ds-gallery span,
+.ds-gallery b {
+  padding: 0.65rem;
+}
+.ds-gallery b {
+  display: inline;
+  color: var(--ds-green);
+}
+@media (max-width: 1150px) {
+  .ds-featured-items {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ds-tile img {
+    width: 54px;
+  }
+}
+@media (max-width: 580px) {
+  .ds-featured-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ds-featured .ds-tile {
+    font-size: 0.8rem;
+  }
+}
+
+.custom-components {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+.custom-components h3 {
+  margin: 0;
+}
+.component-entry {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid #d8ded9;
+  padding-top: 8px;
+}
+.component-entry small {
+  display: block;
+  color: #4a6357;
+}
+.component-entry button {
+  margin-right: 4px;
+}
+
+.ds-catalog input[type='search'] {
+  max-width: 32rem;
+  margin: 10px 0;
+}
+.catalog-pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  margin: 12px 0;
+}

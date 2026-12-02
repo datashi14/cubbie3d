@@ -1,5 +1,7 @@
+import { checkComponents } from './designer/custom.js';
 import { quoteCurrency, unknownCurrency, fixedAmounts, workspacePriceCurrency } from './ops-currency.js';
 import { uid, baseTerms, standardOffcuts } from './ops-model.js';
+import { checkedCustomMaterials } from './materials-model.js';
 
 const problem = (message) => {
   throw new Error(message);
@@ -67,6 +69,7 @@ function checkedProject(p) {
       problem('Invalid cabinet dimensions or configuration.');
   }
   for (const m of p.modules || []) {
+    if (m.type === 'custom') checkComponents(m.components);
     if (
       m.cells &&
       (!record(m.cells) ||
@@ -163,6 +166,22 @@ export function decodeProject(text) {
   return { ...p, id: uid(), updatedAt: new Date().toISOString() };
 }
 
+function checkedAssemblies(rows = []) {
+  const presets = list(rows, 1000, 'Assembly presets').map((preset) => {
+    if (
+      !record(preset) ||
+      !words(preset.name) ||
+      !preset.name.trim() ||
+      !list(preset.modules, 150, 'Assembly modules').length
+    )
+      problem('Invalid assembly preset.');
+    const { modules } = checkedProject({ name: preset.name, modules: preset.modules });
+    return { id: preset.id, name: preset.name, modules };
+  });
+  identity(presets, 'assembly preset');
+  return presets;
+}
+
 export function backupWorkspace(state) {
   const currency = workspacePriceCurrency(state);
   return {
@@ -176,6 +195,8 @@ export function backupWorkspace(state) {
     offcutRule: structuredClone(state.offcutRule || standardOffcuts),
     snapshots: structuredClone(state.snapshots || {}),
     cabinetPresets: structuredClone(state.cabinetPresets || []),
+    customMaterials: checkedCustomMaterials(state.customMaterials),
+    assemblyPresets: checkedAssemblies(state.assemblyPresets),
   };
 }
 export function decodeWorkspace(text) {
@@ -253,6 +274,8 @@ export function decodeWorkspace(text) {
     terms,
     offcutRule,
     cabinetPresets,
+    customMaterials: checkedCustomMaterials(d.customMaterials),
+    assemblyPresets: checkedAssemblies(d.assemblyPresets),
     activeId: projects.some((p) => p.id === d.activeId) ? d.activeId : projects[0].id,
   };
 }

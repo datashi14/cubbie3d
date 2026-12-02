@@ -12,18 +12,18 @@ cd cubbie3d
 python3 server/app.py
 ```
 
-Open **http://127.0.0.1:8787**. The first project is an editable bookcase. Under **Projects**, create a blank project or import a saved JSON file. Working projects and stock autosave in this browser. Use the workspace backup to move them to another computer. The optional private library stores project revisions in SQLite.
+Open **http://127.0.0.1:8787**. The studio opens on an editable L-shaped kitchen. **New project** starts a separate blank drawing, a cabinet, a whole layout or one of your saved designs. Working projects autosave in this browser without a login. **Projects → Back up workspace** downloads your projects, stock, personal designs and materials together.
 
 ## Build your first cabinet
 
-1. Open **Cabinet designer**, add a preset and enter its dimensions in millimetres. Choose boards, fronts, hardware and room features.
-2. Inspect clearances and review the parts bill. **Send to cut plan** updates the cabinet-derived rows alongside any manually entered pieces.
+1. Open **Cabinet designer → Browse catalog**. Add kitchen bases or uppers, a walk-in closet, bookcase, table, chair, or a complete arrangement. **My designs → Custom furniture** lets you build a piece from individual panels. Switch the toolbar to inches to enter dimensions such as `24 3/4` or `3/4`.
+2. In **Material library**, pick or create a stock definition with its actual thickness and apply it to your drawing. Open **Before cutting** to inspect fit warnings and bring design-derived cuts up to date while retaining manual parts.
 3. In **Cut planner**, set stock dimensions, kerf, trim and offcut priority. Select a leftover to reserve it. **Print plan** opens printable maps and the part schedule.
-4. Open the designer's shop documents for drilling, stone, templates and elevations. Use **Material stock** and **Costs & proposals** to price boards, edging and hardware in US dollars (USD), then print or share a customer offer.
+4. Open the designer's shop documents for drilling, stone, templates and elevations. Use **Material stock** and **Costs & proposals** to price boards, edging and hardware in US dollars (USD), then print a PDF or download a standalone offer.
 
 ## Connect an AI assistant
 
-**AI assistant** supports built-in commands such as `Add a bookcase 900 × 1800 × 320` and `Generate cut list`. For free-form requests, run a tool-calling model locally, set its installed model name, and start the studio in that environment.
+**AI assistant** supports built-in commands such as `Build an L-shaped kitchen`, `Add 3 shelves 24 3/4 × 12 in` and `Generate cut list`. For free-form requests, run a tool-calling model locally, set its installed model name, and start the studio in that environment.
 
 ```sh
 export CUBBIE_AI_MODEL='your-installed-tool-capable-model'
@@ -48,7 +48,7 @@ Run the checks with Python 3.10+ and Node.js 20+. They cover packing constraints
 | Browser studio and cut planner | [App entry](public/app.js) · [Packing engine](public/optimizer.js) |
 | Cabinet model, 3D editing and output | [Design and fabrication guide](docs/designer.md) |
 | Inventory and selling prices | [Operations guide](docs/operations.md) |
-| Personal accounts and external links | [Server and backup guide](docs/sharing.md) |
+| Personal stock and fractional input | [Material recipes](docs/materials.md) · [Measurements and exports](docs/units.md) |
 | Interface translations | [Language coverage](docs/languages.md) |
 | Adding and testing changes | [Contribution guide](CONTRIBUTING.md) |
 

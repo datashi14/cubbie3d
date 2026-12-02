@@ -3,7 +3,9 @@
     "issue": 2,
     "area": "Cut planning and material recovery",
     "tests": [
-      "tests/planner.mjs"
+      "tests/planner.mjs",
+      "tests/units.mjs",
+      "tools/units-browser-check.mjs"
     ],
     "tasks": [
       [
@@ -23,6 +25,10 @@
         "Inspect layouts, reserve offcuts, and export CSV and printable cutting sheets."
       ],
       [
+        "done",
+        "Use millimetres or fractional inches across design, sheet setup and manual cutting dimensions. Preserve exact dimensions on unit changes."
+      ],
+      [
         "next",
         "Benchmark representative shop jobs and compare the heuristic with known optimal layouts."
       ]
@@ -32,12 +38,15 @@
     "issue": 3,
     "area": "Cabinet design and room planning",
     "tests": [
-      "tests/designer.mjs"
+      "tests/designer.mjs",
+      "tests/designer-catalog.mjs",
+      "tests/custom-workflow.mjs",
+      "tools/catalog-browser-check.mjs"
     ],
     "tasks": [
       [
         "done",
-        "Build kitchens and storage from 16 presets and user-saved presets."
+        "Browse kitchen, closet, storage and freestanding furniture presets and save personal designs."
       ],
       [
         "done",
@@ -58,6 +67,14 @@
       [
         "done",
         "Join aligned worktops, plinths and pelmets into continuous blanks and carry stone cutouts across cabinet boundaries."
+      ],
+      [
+        "done",
+        "Start separate projects from L-shaped kitchen, walk-in closet, dining and saved arrangements. Edit each member independently."
+      ],
+      [
+        "done",
+        "Construct custom pieces from positioned panels with per-panel material or thickness, with undo, previews and generated cut rows."
       ],
       [
         "next",
@@ -104,7 +121,8 @@
     "area": "Library, stock, costs and proposals",
     "tests": [
       "tests/ops-model.mjs",
-      "tests/ops-currency.mjs"
+      "tests/ops-currency.mjs",
+      "tests/materials.mjs"
     ],
     "tasks": [
       [
@@ -125,7 +143,15 @@
       ],
       [
         "done",
-        "Produce and revoke branded US-dollar proposals with up to four pricing options, terms, tax and deposits. Convert previously entered foreign-currency prices using an explicit rate."
+        "Produce US-dollar proposals with up to four pricing options, terms, tax and deposits. Convert previously entered foreign-currency prices using an explicit rate."
+      ],
+      [
+        "done",
+        "Apply personal material definitions with nominal size and measured thickness. Move them between devices in workspace backups."
+      ],
+      [
+        "done",
+        "Print USD offers or download self-contained HTML from the local workshop."
       ],
       [
         "next",
@@ -140,7 +166,8 @@
       "tests/assistant.mjs",
       "tests/assistant_test.py",
       "tests/mcp.mjs",
-      "tests/advanced-commands.mjs"
+      "tests/advanced-commands.mjs",
+      "tests/custom-workflow.mjs"
     ],
     "tasks": [
       [
@@ -162,6 +189,10 @@
       [
         "done",
         "Configure individual panels, columns, presets, cutouts and proposal options. Download manufacturing reports from the assistant."
+      ],
+      [
+        "done",
+        "Insert complete furniture arrangements, choose measured stock, and edit custom panels via AI tools. Interpret fractional inches and explicit units in quick commands."
       ],
       [
         "next",
@@ -206,6 +237,48 @@
       [
         "next",
         "Test additional browsers and audit keyboard navigation and language coverage across exports."
+      ]
+    ]
+  },
+  {
+    "issue": 8,
+    "area": "Local design workflow and shop usability",
+    "tests": [
+      "tools/design-browser-check.mjs",
+      "tests/custom-workflow.mjs"
+    ],
+    "tasks": [
+      [
+        "done",
+        "Open straight into the drawing. Start named projects and reuse furniture and material definitions without an account."
+      ],
+      [
+        "done",
+        "Review fit warnings, find missing or obsolete design cuts, and refresh the cut list while retaining manual pieces."
+      ],
+      [
+        "done",
+        "Search the catalog and personal designs by name. Align several pieces to a fixed reference edge or center in one undoable step."
+      ],
+      [
+        "next",
+        "Trace connected walls from measured lengths, including L-shaped rooms and alcoves. Anchor openings and check each piece against the resulting room."
+      ],
+      [
+        "next",
+        "Choose slab or frame-and-panel fronts. Generate rails, stiles, panels and front elevations from reveal, overlay and profile settings."
+      ],
+      [
+        "next",
+        "Measure the narrowest aisle with doors or drawers open, using the owner’s chosen clearance threshold."
+      ],
+      [
+        "next",
+        "Print one label per cut piece with orientation and edging, matched to steps in an exploded assembly drawing."
+      ],
+      [
+        "next",
+        "Distribute items evenly between fixed end references with a gap preview and one undoable edit."
       ]
     ]
   }

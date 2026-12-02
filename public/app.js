@@ -1,12 +1,16 @@
-import { icon, esc, uid } from './ui.js';
+import { getUnits, setUnits } from './units.js';
+import { assemblyTypes, modulesForItem } from './designer/catalog.js';
+import { icon, esc, uid, formDialog } from './ui.js';
 import { optimize, defaultSettings } from './optimizer.js';
 import { copyProject } from './ops-backup.js';
 import { mountPlanner } from './planner.js';
-import { makeModule, defaultRoom, buildProject, toCutParts } from './designer/model.js';
+import { defaultRoom, buildProject, toCutParts } from './designer/model.js';
 const storeKey = 'cubbie3d.workspace.v1';
 const views = {
   planner: ['Cut planner', 'plan'],
   designer: ['Cabinet designer', 'cabinet'],
+  review: ['Before cutting', 'checkcircle'],
+  materials: ['Material library', 'swatch'],
   assistant: ['AI assistant', 'spark'],
   projects: ['Projects', 'folder'],
   stock: ['Material stock', 'stack'],
@@ -26,16 +30,8 @@ function blank(name) {
   };
 }
 function sample() {
-  const p = blank('Studio bookcase');
-  const m = makeModule('bookcase', {
-    name: 'Bookcase',
-    width: 820,
-    height: 1100,
-    depth: 340,
-    shelves: 3,
-    back: 'none',
-  });
-  p.modules = [m];
+  const p = blank('Corner kitchen');
+  p.modules = modulesForItem('assembly:lKitchen', { room: p.room });
   p.parts = toCutParts(buildProject(p));
   return p;
 }
@@ -104,7 +100,59 @@ function normalize(p) {
   p.room = { ...defaultRoom(), ...p.room };
   return p;
 }
-let view;
+let view, focusId;
+function chooseProject() {
+  const personal = state.cabinetPresets || [];
+  const arrangements = state.assemblyPresets || [];
+  const layouts = [
+    ['', 'Blank drawing'],
+    ['base', 'Base cabinet'],
+    ['wall', 'Upper cabinet'],
+    ['bookcase', 'Bookcase'],
+    ['custom', 'Custom furniture'],
+    ['diningTable', 'Dining table'],
+    ['diningChair', 'Dining chair'],
+    ...Object.entries(assemblyTypes).map(([key, label]) => ['assembly:' + key, label]),
+    ...personal.map((v) => ['custom:' + v.id, v.name]),
+    ...arrangements.map((v) => ['assembly:custom:' + v.id, v.name]),
+  ];
+  formDialog(
+    'New project',
+    '<label>Project name<input name="name" required maxlength="100" placeholder="Kitchen renovation" autofocus></label>' +
+      '<label>Starting layout<select name="layout">' +
+      layouts.map(([key, name]) => '<option value="' + esc(key) + '">' + esc(name) + '</option>').join('') +
+      '</select></label>',
+    (f) => {
+      const name = f.get('name').trim();
+      if (!name) {
+        notify('Enter a project name.');
+        return false;
+      }
+      if (state.projects.length >= 250) {
+        notify('The workspace already contains 250 projects.');
+        return false;
+      }
+      const p = blank(name),
+        layout = f.get('layout');
+      if (layout) {
+        p.modules = modulesForItem(layout, {
+          room: p.room,
+          savedModules: personal,
+          savedAssemblies: arrangements,
+        });
+        if (getUnits() === 'in' && !layout.includes('custom:'))
+          p.modules.forEach((m) => (m.cutPrecision = 'exact'));
+        const generated = toCutParts(buildProject(p));
+        if (generated.reduce((n, r) => n + r.qty, 0) <= 1000) p.parts = generated;
+      }
+      state.projects.push(p);
+      state.activeId = p.id;
+      save();
+      navigate('designer');
+    },
+    'Create project',
+  );
+}
 const ctx = {
   get project() {
     return active();
@@ -123,12 +171,15 @@ const ctx = {
       save();
     }
   },
-  newProject(name) {
-    const p = blank(name);
-    state.projects.push(p);
-    state.activeId = p.id;
-    save();
+  chooseProject,
+  focusModule(id) {
+    focusId = id;
     navigate('designer');
+  },
+  takeFocusModule() {
+    const id = focusId;
+    focusId = undefined;
+    return id;
   },
   replaceProject(value) {
     const p = normalize(value);
@@ -155,7 +206,12 @@ const ctx = {
   },
   onParts(parts) {
     const p = active();
-    p.parts = [...p.parts.filter((r) => !r.moduleId), ...parts];
+    const combined = [...p.parts.filter((r) => !r.moduleId), ...parts];
+    if (combined.reduce((n, r) => n + Number(r.qty ?? 1), 0) > 1000) {
+      notify('The cut planner supports 1,000 pieces per project. Split the drawing into smaller projects.');
+      return;
+    }
+    p.parts = combined;
     save();
     navigate('planner');
     notify('Design parts sent to the cut planner');
@@ -167,7 +223,7 @@ function navButton(key) {
 }
 function sidebar() {
   $('sidebar').innerHTML =
-    `<div class="brand"><img src="/mark.svg" alt="">Cubbie3D</div><nav aria-label="Workspace navigation"><div class="navsection"><div class="nav-title">Workbench</div>${['planner', 'designer', 'assistant'].map(navButton).join('')}</div><div class="navsection"><div class="nav-title">Library</div>${['projects', 'stock', 'costs'].map(navButton).join('')}</div></nav><div class="sidefoot">${navButton('account')}${navButton('help')}<div class="version"><span>Personal studio</span><span>v0.1</span></div></div>`;
+    `<div class="brand"><img src="/mark.svg" alt="">Cubbie3D</div><nav aria-label="Workspace navigation"><div class="navsection"><div class="nav-title">Workbench</div>${['designer', 'planner', 'review', 'assistant'].map(navButton).join('')}</div><div class="navsection"><div class="nav-title">Library</div>${['projects', 'materials', 'stock', 'costs'].map(navButton).join('')}</div></nav><div class="sidefoot">${navButton('help')}<div class="version"><span>Personal studio</span><span>v0.1</span></div></div>`;
   $('sidebar')
     .querySelectorAll('[data-nav]')
     .forEach(
@@ -191,12 +247,21 @@ $('menu').onclick = () => {
   b.onclick = closeMenu;
   document.body.append(b);
 };
-$('profile').onclick = () => navigate('account');
+$('new-project').onclick = chooseProject;
+$('measure-units').value = getUnits();
+$('measure-units').onchange = (event) => {
+  const previous = getUnits();
+  setUnits(event.target.value);
+  if (cleanup?.refreshUnits?.() === false) {
+    setUnits(previous);
+    event.target.value = previous;
+  }
+};
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeMenu();
 });
 function navigate(key) {
-  if (!Object.hasOwn(views, key)) key = 'planner';
+  if (!Object.hasOwn(views, key)) key = 'designer';
   if (location.hash === '#' + key) render();
   else location.hash = key;
 }
@@ -226,7 +291,7 @@ function help(el) {
     [
       'projects',
       'Data and backups',
-      'Projects live in this browser. Download a backup in the project library or sync a snapshot to your personal server.',
+      'Projects live in this browser. Download a backup in the project library to keep projects, personal designs, materials and saved revisions together.',
     ],
   ];
   el.innerHTML = `<div class="page-title"><div><h1>Field guide</h1><p>Design, cut, and document a cabinet project.</p></div></div><div class="help-grid">${cards.map(([v, title, desc]) => `<section class="panel help-card"><h2>${title}</h2><p>${desc}</p><button data-go="${v}">Open ${views[v][0]}</button></section>`).join('')}</div><section class="panel help-card" style="margin-top:16px"><h2>Interface language</h2><select id="interface-language" aria-label="Interface language">${[
@@ -252,7 +317,7 @@ async function render() {
   if (typeof cleanup === 'function') cleanup();
   cleanup = null;
   view = location.hash.slice(1);
-  if (!Object.hasOwn(views, view)) view = 'planner';
+  if (!Object.hasOwn(views, view)) view = 'designer';
   sidebar();
   $('crumb').textContent = views[view][0];
   document.title = views[view][0] + ' · Cubbie3D';
@@ -265,6 +330,8 @@ async function render() {
     if (view === 'planner') result = mountPlanner(el, ctx);
     else if (view === 'designer') result = (await import('./designer/index.js')).mountDesigner(el, ctx);
     else if (view === 'assistant') result = (await import('./assistant.js')).mountAssistant(el, ctx);
+    else if (view === 'review') result = (await import('./review.js')).mountReview(el, ctx);
+    else if (view === 'materials') result = (await import('./materials.js')).mountMaterials(el, ctx);
     else if (view === 'account') result = await (await import('./account.js')).mountAccount(el, ctx);
     else if (view === 'help') help(el);
     else result = await (await import('./operations.js')).mountOperations(el, ctx, view);

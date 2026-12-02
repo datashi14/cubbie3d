@@ -1,3 +1,4 @@
+import { cleanMm, fitEpsilon, sameLength } from './measurement.js';
 import { quoteCurrency, requireUsd } from './ops-currency.js';
 export const standardOffcuts = { width: 150, length: 400, stripWidth: 100, stripLength: 1500 };
 export const baseTerms = {
@@ -36,7 +37,8 @@ export function keepable(piece, rule = standardOffcuts) {
   return (
     w > 0 &&
     h > 0 &&
-    ((w >= rule.width && h >= rule.length) || (w >= rule.stripWidth && h >= rule.stripLength))
+    ((w + fitEpsilon >= rule.width && h + fitEpsilon >= rule.length) ||
+      (w + fitEpsilon >= rule.stripWidth && h + fitEpsilon >= rule.stripLength))
   );
 }
 
@@ -107,14 +109,18 @@ export function allocateBands(parts, stock, trim = 10, defaultBand = '') {
     const fits = (piece) => !type || match(piece.material) === match(type);
     let selected = null;
     for (const piece of pieces) {
-      if (fits(piece) && piece.remaining >= length && (!selected || piece.remaining < selected.remaining))
+      if (
+        fits(piece) &&
+        piece.remaining + fitEpsilon >= length &&
+        (!selected || piece.remaining < selected.remaining)
+      )
         selected = piece;
     }
     let fresh = null;
     for (const reel of reels) {
       if (
         reel.opened < reel.qty &&
-        reel.length >= length &&
+        reel.length + fitEpsilon >= length &&
         fits(reel) &&
         (!fresh || reel.length < fresh.length)
       )
@@ -135,7 +141,8 @@ export function allocateBands(parts, stock, trim = 10, defaultBand = '') {
       missing.push({ ...edge, band: type });
       continue;
     }
-    selected.remaining -= length;
+    const remainder = selected.remaining - length;
+    selected.remaining = remainder <= fitEpsilon ? 0 : cleanMm(remainder);
     assigned.push({ ...edge, stockId: selected.id, piece: selected.piece, used: length });
   }
   return { assigned, missing, pieces };
@@ -238,7 +245,7 @@ export function costJob({
       (s) =>
         s.kind === 'sheet' &&
         comparable(materialKey(s), material) &&
-        (!thickness || +s.thickness === +thickness) &&
+        (!thickness || sameLength(s.thickness, thickness)) &&
         priced(s.price) &&
         s.width > 0 &&
         s.height > 0,
@@ -397,12 +404,12 @@ export function purchaseCost(base, plan, stock) {
         (s) =>
           s.kind === 'sheet' &&
           comparable(materialKey(s), name) &&
-          (!sheet.thickness || +s.thickness === +sheet.thickness) &&
-          +s.width === +w &&
-          +s.height === +h &&
+          (!sheet.thickness || sameLength(s.thickness, sheet.thickness)) &&
+          sameLength(s.width, w) &&
+          sameLength(s.height, h) &&
           priced(s.price),
       );
-    const label = name + ' · ' + w + ' × ' + h;
+    const label = name + ' · ' + cleanMm(Number(w)) + ' × ' + cleanMm(Number(h)) + ' mm';
     const existing = rows.find(
       (r) => r.category === 'Board' && r.key === label && r.rate === (entry?.price ?? null),
     );
@@ -439,7 +446,7 @@ export function purchaseCost(base, plan, stock) {
     );
     rows.push({
       ...row,
-      quantity: band ? Math.ceil(row.quantity / (band.height / 1000)) : 1,
+      quantity: band ? Math.ceil(Math.max(0, row.quantity * 1000 - fitEpsilon) / band.height) : 1,
       unit: 'reel',
       rate: band?.price ?? null,
     });

@@ -1,3 +1,4 @@
+import { getUnits, formatLength, lengthWithUnit, lengthInput } from './units.js';
 import {
   quoteCurrency,
   unknownCurrency,
@@ -32,7 +33,7 @@ import {
   readFile,
   styles,
 } from './ops-ui.js';
-import { documentHtml, printProposal, customerSnapshot, languages } from './ops-proposal.js';
+import { documentHtml, printProposal, languages } from './ops-proposal.js';
 import { buildProject } from './designer/model.js';
 import { createView } from './designer/view.js';
 import { optimize } from './optimizer.js';
@@ -75,6 +76,8 @@ const table = (heads, rows, empty) =>
 const range = 'min="0" max="100" step="0.01" required';
 const numeric = (name, label, val, attrs = 'min="0" step="any" required') =>
   field(name, label, val, 'number', attrs);
+const dimension = (name, label, value, min = 0) =>
+  '<label>' + esc(label) + ' (' + getUnits() + ')' + lengthInput(name, value, { min }) + '</label>';
 const kinds = { sheet: 'Sheet', offcut: 'Offcut', band: 'Edge band' };
 const kindsSelect = (selected) =>
   Object.entries(kinds)
@@ -123,9 +126,9 @@ function priceStock(ctx, onSave, row = {}) {
     row.id ? 'Edit stock item' : 'Add stock item',
     select('kind', 'Stock type', kindsSelect(optKind)) +
       field('name', 'Material / decor', row.material || row.name, 'text', 'required maxlength="120"') +
-      numeric('width', 'Width (mm)', row.width ?? 1220, 'min="0.01" step="any" required') +
-      numeric('height', 'Length (mm)', row.height ?? 2440, 'min="0.01" step="any" required') +
-      numeric('thickness', 'Thickness (mm)', row.thickness ?? 18) +
+      dimension('width', 'Width', row.width ?? 1220, 0.01) +
+      dimension('height', 'Length', row.height ?? 2440, 0.01) +
+      dimension('thickness', 'Thickness', row.thickness ?? 18) +
       numeric('qty', 'Quantity', row.qty ?? 1, 'min="0" max="10000" step="1" required') +
       numeric(
         'price',
@@ -166,10 +169,10 @@ function configureRule(ctx, render) {
   const r = ctx.state.offcutRule;
   dialog(
     'Offcut retention rules',
-    numeric('width', 'Minimum width (mm)', r.width) +
-      numeric('length', 'Minimum length (mm)', r.length) +
-      numeric('stripWidth', 'Strip minimum width (mm)', r.stripWidth) +
-      numeric('stripLength', 'Strip minimum length (mm)', r.stripLength),
+    dimension('width', 'Minimum width', r.width) +
+      dimension('length', 'Minimum length', r.length) +
+      dimension('stripWidth', 'Strip minimum width', r.stripWidth) +
+      dimension('stripLength', 'Strip minimum length', r.stripLength),
     'Save rules',
     (d) => {
       ctx.state.offcutRule = Object.fromEntries(Object.entries(d).map(([k, v]) => [k, +v]));
@@ -189,7 +192,9 @@ function bandTable(ctx) {
   const allocation = allocateBands(ctx.project.parts || [], ctx.state.stock, 10, band);
   return box(
     'Edge-band allocation',
-    '<p class="op-help">Cut-list edges use stock pieces with 10 mm of trim at each end. Choose the default band for edges without a specified material.</p>' +
+    '<p class="op-help">Cut-list edges use stock pieces with ' +
+      lengthWithUnit(10) +
+      ' of trim at each end. Choose the default band for edges without a specified material.</p>' +
       '<div class="op-tools">' +
       select(
         'band',
@@ -206,13 +211,13 @@ function bandTable(ctx) {
           ...allocation.assigned.map((a) => [
             esc(a.name),
             a.side,
-            fmt(a.length) + ' mm',
+            lengthWithUnit(a.length),
             esc(ctx.state.stock.find((s) => s.id === a.stockId)?.name) + ' · ' + a.piece,
           ]),
           ...allocation.missing.map((a) => [
             esc(a.name),
             a.side,
-            fmt(a.length) + ' mm',
+            lengthWithUnit(a.length),
             '<span class="op-warn">Insufficient stock</span>',
           ]),
         ],
@@ -222,7 +227,7 @@ function bandTable(ctx) {
         ? '<p class="op-help">' +
           allocation.pieces
             .filter((p) => p.remaining < p.original)
-            .map((p) => esc(p.material) + ' #' + p.piece + ' · ' + fmt(p.remaining) + ' mm left')
+            .map((p) => esc(p.material) + ' #' + p.piece + ' · ' + lengthWithUnit(p.remaining) + ' left')
             .join(' / ') +
           '</p>'
         : ''),
@@ -236,13 +241,13 @@ function stockHtml(ctx, u) {
     top(
       'Material stock',
       'Sheets, offcuts and edging available to your workshop.',
-      action('new-stock', 'Add stock', 'primary'),
+      button('materials', 'Material library') + action('new-stock', 'Add stock', 'primary'),
     ) +
     tabs({ all: 'All stock', sheet: 'Sheets', offcut: 'Offcuts', band: 'Edge bands' }, u.tab) +
     box(
       'Inventory',
       table(
-        ['Material', 'Type', 'Size (mm)', 'Quantity', 'Unit price', ''],
+        ['Material', 'Type', 'Size (' + getUnits() + ')', 'Quantity', 'Unit price', ''],
         visible.map((r) => [
           '<b>' +
             esc(r.name) +
@@ -250,7 +255,7 @@ function stockHtml(ctx, u) {
             esc([r.brand, r.decor, r.supplier, r.sourceProject].filter(Boolean).join(' · ')) +
             '</small>',
           esc(kinds[r.kind] || r.kind),
-          [r.width, r.height, r.thickness].map((v) => fmt(v)).join(' × '),
+          [r.width, r.height, r.thickness].map((v) => formatLength(v)).join(' × '),
           fmt(r.qty, 0),
           r.price == null ? 'Unpriced' : cash(r.price, ctx.state.terms.currency),
           '<div class="op-actions">' +
@@ -266,14 +271,14 @@ function stockHtml(ctx, u) {
       '<p class="op-help">Save leftovers from ' +
         esc(ctx.project.name) +
         ' that are at least ' +
-        fmt(rule.width) +
+        formatLength(rule.width) +
         ' × ' +
-        fmt(rule.length) +
-        ' mm, or strips at least ' +
-        fmt(rule.stripWidth) +
+        lengthWithUnit(rule.length) +
+        ', or strips at least ' +
+        formatLength(rule.stripWidth) +
         ' × ' +
-        fmt(rule.stripLength) +
-        ' mm.</p>',
+        lengthWithUnit(rule.stripLength) +
+        '.</p>',
       '<div class="op-actions">' +
         button('rules', 'Edit rules') +
         button('recover', 'Save cut-plan leftovers') +
@@ -511,18 +516,9 @@ function offerPage(ctx, proposal) {
       documentHtml(proposal),
       '<div class="op-actions">' +
         button('print', 'Print / PDF') +
-        action('share', 'Create share link', 'primary') +
+        action('export-offer', 'Download offer', 'primary') +
         '</div>',
-    ) +
-    (offer.share
-      ? box(
-          'Shared snapshot',
-          '<p><a target="_blank" rel="noreferrer" href="' +
-            esc('/?share=' + encodeURIComponent(offer.share.token)) +
-            '">Open customer link</a></p>',
-          button('revoke', 'Revoke link'),
-        )
-      : '')
+    )
   );
 }
 function costData(ctx, u) {
@@ -929,6 +925,9 @@ export function mountOperations(el, ctx, view) {
           );
           break;
         }
+        case 'materials':
+          ctx.navigate('materials');
+          break;
         case 'new-stock':
           priceStock(ctx, render, { kind: kinds[u.tab] ? u.tab : 'sheet' });
           break;
@@ -1034,33 +1033,21 @@ export function mountOperations(el, ctx, view) {
         case 'print':
           printProposal(writeProposal());
           break;
-        case 'share': {
-          if (o.share) {
-            ctx.notify('Revoke the current link before publishing a new snapshot.');
-            break;
-          }
-          b.disabled = true;
-          const { requestJSON } = await import('./account.js');
-          const shared = await requestJSON('/api/shares', 'POST', {
-            kind: 'proposal',
-            project: customerSnapshot(p, writeProposal()),
-          });
-          o.share = { token: shared.token };
-          save(ctx, 'Proposal link created.');
-          render();
-          break;
-        }
-        case 'revoke': {
-          b.disabled = true;
-          const { requestJSON } = await import('./account.js');
-          try {
-            await requestJSON('/api/shares/' + encodeURIComponent(o.share.token), 'DELETE');
-          } catch (e) {
-            if (!/not found/i.test(e.message)) throw e;
-          }
-          delete o.share;
-          save(ctx, 'Proposal link revoked.');
-          render();
+        case 'export-offer': {
+          const proposal = writeProposal();
+          const sheet = await fetch(new URL('./ops.css', import.meta.url));
+          if (!sheet.ok) throw Error('Could not load the offer stylesheet.');
+          const html =
+            '<!doctype html><html lang="' +
+            esc(proposal.language) +
+            '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' +
+            esc(proposal.name) +
+            '</title><style>' +
+            (await sheet.text()) +
+            '</style></head><body><main class="op-share">' +
+            documentHtml(proposal) +
+            '</main></body></html>';
+          download('cubbie3d-offer.html', new Blob([html], { type: 'text/html;charset=UTF-8' }));
           break;
         }
         case 'backup': {
@@ -1096,16 +1083,7 @@ export function mountOperations(el, ctx, view) {
           break;
         }
         case 'new-project':
-          dialog(
-            'New project',
-            field('name', 'Project name', '', 'text', 'required maxlength="120"'),
-            'Create project',
-            (d) => {
-              if (!d.name.trim()) throw Error('Enter a project name.');
-              ctx.newProject(d.name.trim());
-            },
-          );
-          break;
+          return ctx.chooseProject();
         case 'import-project':
           readFile(
             '.json,application/json',
@@ -1134,9 +1112,11 @@ export function mountOperations(el, ctx, view) {
     }
   };
   render();
-  return () => {
+  const cleanup = () => {
     root.onclick = null;
     root.oninput = null;
     root.onchange = null;
   };
+  if (view === 'stock') cleanup.refreshUnits = render;
+  return cleanup;
 }

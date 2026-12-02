@@ -1,13 +1,32 @@
-# Cabinet designer and shop documents
+# Cabinet and furniture designer
 
-Open **3D designer**, add a cabinet, edit its dimensions and select **Apply changes**. Drag on the drawing to orbit. Scroll to zoom and Shift-drag to pan. **Move** lets you drag a cabinet across the floor with snapping at nearby cabinet edges and room boundaries. Use the position fields for exact millimetres. **Send to cut plan** transfers the panels using their sheet-grain orientation and preserves their individual edge selections.
+Open **3D designer** and pick a pictured design or choose **Browse catalog**. Each tile adds editable furniture to the current drawing. Select an item, edit its measurements and choose **Apply changes**. Use the workspace unit setting for millimetres or fractional inches. Drag on the drawing to orbit, scroll to zoom and Shift-drag to pan. **Move** drags an item across the floor with snapping at cabinet edges and room boundaries. **Send to cut plan** transfers the panels with their grain direction and banded edges.
+
+## Catalog and personal designs
+
+| Group | Designs |
+|---|---|
+| Kitchen | Single- and double-door bases, drawer banks, wall and open upper cabinets, blind corner bases, an L-shaped base pair, an L-shaped kitchen with uppers, tall pantries, islands and appliance housings |
+| Closets & storage | Bookcases, hanging and shelving towers, wardrobes, L- and U-shaped walk-in closets, media consoles, hall cabinets and drawer chests |
+| Furniture | Dining and coffee tables, a bench, a dining chair and a table with four chairs |
+| My designs | Your saved items, saved arrangements and the custom panel editor |
+
+**Save as preset** stores the selected item with its material choices, dimensions and panel overrides. **Save arrangement** lets you choose the items to keep together. Open **Catalog → My designs** in any local project to add a new copy. An arrangement keeps its relative positions, elevations and rotations. **Undo** removes a newly inserted arrangement in one step. Workspace backups include the personal library.
+
+Under **Items in drawing**, choose **Align items**. Select the reference item, choose an edge or center in room coordinates, and check the items to move. Tab moves between the controls and Space toggles a checkbox. Alignment accounts for each item’s rotation and keeps its elevation. **Undo** restores every moved item together. Check the floor plan and the design checks if moving an item brings two pieces into the same space.
+
+Switching the unit selector keeps the current catalog category, selected item or part, inspector tab and camera. The inspector converts valid measurements you are still editing. **Apply changes** saves the edits to the item.
+
+An L-shaped base pair has two rectangular carcasses. The blind corner unit has a fixed front blank beside the hinged access door. Choose the single-door hinge side to mirror the blank. A rotated return cabinet meets the first worktop at a straight seam. Changing either member’s depth, overhang or blind width can change that fit. Check clearances in the floor plan, then adjust the return’s position.
+
+Table, chair and bench frames use four posts laminated from eight rectangular strips, four aprons and a sheet-stock top or seat. On the chair, the rear posts continue above the seat and carry a backrest. A cleat on the rear apron supports the straight back edge of the seat. Leg inset, stock thickness, apron height and chair seat height change the fabrication parts and the drawing together. The cut list covers the wood blanks. Choose joinery, fixings and material suitable for the intended loads before building.
 
 ## Implementation checklist
 
 | Task | Delivered behavior | Verification |
 |---|---|---|
-| Parametric cabinet generator | Sixteen presets across kitchen, storage, appliance and island families. Cabinet size, board thickness, adjustable grain, material and per-edge bands feed the drawing and cut list. | All presets produce finite panels and matching solids. Vertical panel grain and asymmetric edge-band rotation have a regression test. |
-| Room and arrangement | Rectangular room with editable levels, four walls and located doors, windows, columns and niches. Floor-plan view, cabinet snapping, exact placement, rotation, copy, undo and redo. Optional shared levels align the run. | Rotated footprints, room envelope and column conflicts have automated checks. |
+| Parametric cabinet and furniture generator | Kitchen, storage, frame furniture and user-defined panel designs. Dimensions, board thickness, grain, material and per-edge bands feed the drawing and cut list. | The catalog suite checks corner access, closet orientation, framed seats, real panel sizes and reuse of saved arrangements. |
+| Room and arrangement | Rectangular room with editable levels, four walls and located doors, windows, columns and niches. Floor-plan view, cabinet snapping, exact placement, rotation, copy, multi-item alignment, undo and redo. Optional shared levels align the run. | Rotated footprints, room envelope and column conflicts have automated checks. |
 | Cabinet construction | Back panels with overlay or groove, joint bores for screw or cam construction, partitions, feet, plinth, top boxes, fillers, end panels, lights and pelmets. Fitted niches derive scribe blanks from four measurements. | Model tests cover distinct edge pilots, face bores, quantities and panel offsets. |
 | Fronts and interiors | Overlay or inset doors, drawer banks, hanging rails, pull-outs, configurable columns, adjustable shelves, hardware and front opening previews. Catalogues include generic wooden boxes, Emuca Vertex H83–H242, Vertex Push H93–H178, Simplex H88 and H159, and Blum MERIVOBOX K. | Unit checks cover the selected metal drawer kit bottom and back deductions. |
 | Materials and finishes | Select carcass, back, front and kit boards. Set colors, RAL and sheen. Replace a material across the project or override a panel's board, edge tape, offsets and grain. | Manufacturing records and pricing receive front paint metadata. |
@@ -15,7 +34,6 @@ Open **3D designer**, add a cabinet, edit its dimensions and select **Apply chan
 | Interactive review | Orbit, zoom, pan, preset views, labels, board colors, shelf-sag colors, layer visibility, open fronts, section view and two-corner measurement. Select a panel in the scene to inspect its record. | Drawing projection and footprint conventions are exercised by the model tests. |
 | Documents for the shop | Drilling cards for the project or selection. Group repeats, filter edge-only or unmachined parts, and set the document headings' language. SVG and DXF R12 router templates provide full-scale notch contours. Stone sheets locate rectangular cutouts from a rear-left datum. | Tests check mirrored part separation, valid template contours, escaping, unit scales and delegation of stone to the slab supplier. |
 | Business and presentation | Bill of materials with board areas, band lengths, hardware counts and purchased items. Save personal presets, annotated elevation SVG or PNG, and a presentation PNG at 2,800 pixels on its long side. The image can include the workshop logo, name and contact information from pricing terms. | Material tests validate BOM and cut list inputs. Export controls use the current model and project state. |
-| Shared customer viewer | A read-only drawing with orbit, zoom, measurement, front opening and size labels. | The server share snapshot supplies the same model fields consumed by the local viewer. |
 
 ## Dimensions and production assumptions
 
@@ -25,7 +43,7 @@ The drawer kit calculations apply to the selected series and height. Wooden draw
 
 Manufacturer references for the implemented cut deductions are the [Emuca drawer catalogue, p. 19](https://resources.emuca.com/hubfs/01-CATALOGO-EMUCA-DRAWERS-IT-EN-web-1.pdf#page=19), the [Emuca Simplex board and runner diagram, p. 117](https://resources.emuca.com/hubfs/01-CATALOGO-EMUCA-DRAWERS-IT-EN-web-1.pdf#page=117), and the [Blum MERIVOBOX K planning sheet](https://publications.blum.com/2026/catalogue/en/261/).
 
-Room setup can join adjacent worktops, plinths and pelmets into fabrication runs. Enter the available blank length for laminate, stone, plinths and pelmets. Matching visible profiles join when their positions, materials and sections align. The generator picks a cabinet boundary for each seam within the blank length and shifts the cutout coordinates to the new blank origin. Separate finishes, hood openings, gaps, different levels, sharp turns and columns break a run. A cutout wider than a stock blank triggers a warning and stays intact for the fabricator to resolve. Turn off continuous runs to produce separate cabinet blanks. Project snapshots carry these settings into the customer view. A measured niche supplies rectangular scribe blanks for final fitting on site. Room openings are planning references. Column conflict checks use the specified rectangular projection. Opening-clearance checks sample front positions, so complex collisions still need a physical clearance check.
+Room setup can join adjacent worktops, plinths and pelmets into fabrication runs. Enter the available blank length for laminate, stone, plinths and pelmets. Matching visible profiles join when their positions, materials and sections align. The generator picks a cabinet boundary for each seam within the blank length and shifts the cutout coordinates to the new blank origin. Separate finishes, hood openings, gaps, different levels, sharp turns and columns break a run. A cutout wider than a stock blank triggers a warning and stays intact for the fabricator to resolve. Turn off continuous runs to produce separate cabinet blanks. Local project snapshots preserve these settings. A measured niche supplies rectangular scribe blanks for final fitting on site. Room openings are planning references. Column conflict checks use the specified rectangular projection. Opening-clearance checks sample front positions, so complex collisions still need a physical clearance check.
 
 The shelf model assumes uniform loading on a rectangular panel with user-selected modulus, support and creep conditions. A six-by-four regular grid produces a comparative estimate. Density defaults to 650 kg/m³. A centre or rear support in the simulation records a support assumption. Model its actual structure in the cabinet and review serviceability for the selected material and hardware.
 
@@ -37,6 +55,11 @@ From the project directory, run:
 
 ```sh
 node tests/designer.mjs
+node tests/designer-catalog.mjs
 ```
 
 The suite uses Node's test runner with no external packages. The continuous-run cases are dated 2026-12-02 and cover stock length limits, supported seam placement, rotated runs, multiple cutout datums, hood and column breaks, finished-material changes and an infeasible blank. The optional [real-browser checks](browser-check.md) render the drill and stone PDFs and inspect the router, elevation and presentation downloads. Run the repository's full check for project, optimizer, persistence and export integration.
+
+## Make a piece from panels
+
+Choose **Catalog → My designs → Custom furniture**. Enter the piece dimensions and default stock in the inspector. The starting top is editable. Add a horizontal, side, or front panel and enter its face length, face width and position from the piece's left, floor and back. Each panel can inherit the piece's stock or specify a material and thickness. Changing the piece dimensions changes its design envelope. Panels retain their individually entered sizes and positions. **Before cutting** identifies panels outside that envelope. **Save as preset** makes the piece available for another project.

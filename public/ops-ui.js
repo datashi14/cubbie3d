@@ -1,3 +1,4 @@
+import { lengthFormData } from './units.js';
 import { quoteCurrency } from './ops-currency.js';
 export const esc = (v) =>
   String(v ?? '').replace(
@@ -68,7 +69,9 @@ export function dialog(title, fields, submit, finish) {
     const submitter = event.submitter;
     if (submitter) submitter.disabled = true;
     try {
-      await finish(Object.fromEntries(new FormData(event.target)), event.target);
+      const data = lengthFormData(event.target);
+      if (!data) return;
+      await finish(Object.fromEntries(data), event.target);
       d.close();
     } catch (error) {
       d.querySelector('.op-error').textContent = error.message || String(error);

@@ -33,6 +33,14 @@ class AssistantTests(unittest.TestCase):
             self.assertEqual(assistant.plan({'prompt':'Add 3 shelves 700 x 310'})['actions'][0]['args']['qty'],3)
             self.assertRaises(ValueError,assistant.plan,{'prompt':'unexpected phrase'})
 
+    def test_workshop_language_and_fractional_inches(self):
+        self.assertEqual(assistant.command('Build an L-shaped kitchen')[0]['args'], {'layout':'lKitchen'})
+        dims = assistant.command('Add a dining table 60 x 29 3/4 x 30 in')[0]['args']
+        self.assertEqual((dims['width'],dims['height'],dims['depth']), (1524,755.65,762))
+        self.assertEqual(assistant.command('Set kerf to 1/8', 'in')[0]['args']['kerf'],3.175)
+        self.assertEqual(assistant.command('Add 3 shelves 24 3/4 x 12 in')[0]['args']['width'],628.65)
+        self.assertRaises(ValueError, assistant.command,'Set kerf to 1/0 in')
+
     def test_model_wire_protocol(self):
         with HTTPServer(('127.0.0.1',0),LocalProvider) as server:
             thread=threading.Thread(target=server.handle_request);thread.start()

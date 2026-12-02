@@ -3,6 +3,7 @@ import argparse
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 REPO = "datashi14/cubbie3d"
 TITLE = "Cubbie3D development"
@@ -61,7 +62,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo",default=REPO)
     parser.add_argument("--title",default=TITLE)
-    parser.add_argument("issues",type=int,nargs="*",default=list(range(1,8)))
+    areas = json.loads((Path(__file__).resolve().parents[1] / "docs/tasks.json").read_text())
+    parser.add_argument("issues",type=int,nargs="*",default=[1, *(area["issue"] for area in areas)])
     args = parser.parse_args()
     try:
         print(reconcile(args.repo,args.title,args.issues))

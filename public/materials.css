@@ -1,0 +1,131 @@
+.mat-library .mat-filters {
+  align-items: end;
+  margin-bottom: 20px;
+}
+.mat-filters label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.mat-filters input,
+.mat-filters select {
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.mat-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(280px, 0.9fr);
+  gap: 24px;
+  align-items: start;
+}
+.mat-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 10px;
+}
+.mat-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+.mat-item[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.mat-item strong,
+.mat-item small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.mat-item small {
+  color: var(--muted);
+  margin-top: 4px;
+}
+.mat-swatch {
+  display: block;
+  flex: none;
+  width: 35px;
+  height: 47px;
+  border-radius: 3px;
+  border: 1px solid #0002;
+  background-color: var(--sample);
+}
+.mat-swatch.grain {
+  background-image: repeating-linear-gradient(
+    89deg,
+    transparent 0 4px,
+    #58371910 5px,
+    transparent 7px,
+    transparent 11px,
+    #fff2 12px,
+    transparent 13px
+  );
+}
+.mat-library .mat-detail {
+  margin: 0;
+  min-width: 0;
+}
+.mat-detail h2,
+.mat-detail dd {
+  overflow-wrap: anywhere;
+}
+.mat-detail .op-heading {
+  flex-wrap: nowrap;
+}
+.mat-detail .mat-swatch {
+  width: 46px;
+  height: 52px;
+}
+.mat-detail dl {
+  margin: 17px 0;
+}
+.mat-detail dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mat-detail dt {
+  color: var(--muted);
+}
+.mat-detail dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+.mat-edit {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+@media (max-width: 750px) {
+  .mat-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+  }
+  .mat-list,
+  .mat-detail {
+    width: 100%;
+  }
+  .mat-list {
+    max-height: 38vh;
+    overflow: auto;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  }
+}

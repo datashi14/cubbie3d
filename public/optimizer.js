@@ -1,3 +1,5 @@
+import { fitEpsilon, sameLength } from './measurement.js';
+
 // Dimensions and lengths are millimetres. Waste is percent of gross sheet area.
 export const defaultSettings = {
   width: 2440,
@@ -14,11 +16,13 @@ const area = (r) => r.width * r.height;
 const total = (rows, fn) => rows.reduce((sum, r) => sum + fn(r), 0);
 const bounded = (v, def, min, max) => (Number.isFinite(+v) ? Math.max(min, Math.min(max, +v)) : def);
 
+// Exact inch fractions converted to mm can leave a binary floating-point residue after a split.
+const remainder = (length) => (length <= fitEpsilon ? 0 : length);
 function alternatives(rect, w, h, k) {
-  const right = rect.width - w,
-    below = rect.height - h;
+  const right = remainder(rect.width - w),
+    below = remainder(rect.height - h);
   // Split the remaining rectangle with two sequential, full guillotine cuts.
-  const drop = (x, y, width, height) => ({ x, y, width: Math.max(0, width), height: Math.max(0, height) });
+  const drop = (x, y, width, height) => ({ x, y, width: remainder(width), height: remainder(height) });
   const { x, y } = rect;
   return [
     {
@@ -47,7 +51,7 @@ function bestSlot(sheet, p, s) {
   if (p.rotate && p.width !== p.height) rotations.push([p.height, p.width, true]);
   for (const [idx, rect] of sheet.free.entries())
     for (const [w, h, rotated] of rotations) {
-      if (w > rect.width || h > rect.height) continue;
+      if (w - rect.width > fitEpsilon || h - rect.height > fitEpsilon) continue;
       for (const split of alternatives(rect, w, h, s.kerf)) {
         const waste = area(rect) - w * h;
         const shape = splitScore(split.free, s.strategy);
@@ -80,7 +84,7 @@ function pack(parts, s, available, order) {
   for (const part of [...parts].sort(order)) {
     let choice, target;
     for (const sh of sheets) {
-      if (sh.material !== part.material || sh.thickness !== part.thickness) continue;
+      if (sh.material !== part.material || !sameLength(sh.thickness, part.thickness)) continue;
       const candidate = bestSlot(sh, part, s);
       if (candidate && (!choice || candidate.waste < choice.waste)) {
         choice = candidate;
@@ -92,7 +96,7 @@ function pack(parts, s, available, order) {
         ? available.filter(
             (r) =>
               r.material === part.material &&
-              (!part.thickness || +r.thickness === part.thickness) &&
+              (!part.thickness || sameLength(r.thickness, part.thickness)) &&
               (used.get(r.id) || 0) < r.qty,
           )
         : [null];

@@ -1,0 +1,225 @@
+// Exercise the personal project workflow through the same controls a woodworker uses.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+export async function verifyDesign(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1360, height: 920 } });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(9000);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('dialog', (d) => d.accept());
+    const panel = page.locator('dialog[open]');
+    const nav = (id) => page.locator('#sidebar [data-nav="' + id + '"]').click();
+    const action = (id) => page.locator('[data-action="' + id + '"]').click();
+    const fill = (name, value) => panel.locator('[name="' + name + '"]').fill(value);
+    const submit = async () => {
+      await panel.locator('button[type=submit]').click();
+      await panel.waitFor({ state: 'detached' });
+    };
+    const workspace = () => page.evaluate(() => JSON.parse(localStorage.getItem('cubbie3d.workspace.v1')));
+    const project = async () => {
+      const state = await workspace();
+      return state.projects.find((p) => p.id === state.activeId);
+    };
+    const newProject = async (name, layout) => {
+      await page.locator('#new-project').click();
+      await fill('name', name);
+      await panel.locator('[name=layout]').selectOption(layout);
+      await submit();
+      await page.waitForURL('**/#designer');
+      assert.equal((await project()).name, name);
+    };
+    const addItem = async (type, name) => {
+      await page.getByRole('button', { name: 'Add cabinet', exact: true }).click();
+      await panel.locator('[name=type]').selectOption(type);
+      await fill('name', name);
+      await submit();
+    };
+    await page.goto(url);
+    await page.locator('#sidebar [data-nav=designer]').waitFor();
+    assert.equal(await page.locator('#sidebar [data-nav=account]').count(), 0);
+    assert.equal(await page.getByRole('button', { name: /sign in|log in/i }).count(), 0);
+
+    await newProject('Layout acceptance kitchen', 'assembly:lKitchen');
+    const kitchen = await project();
+    assert.ok(kitchen.modules.some((m) => m.angle === 270));
+    assert.ok(kitchen.parts.length > kitchen.modules.length);
+    await nav('review');
+    await page.getByText('The cut list matches the current drawing.').waitFor();
+
+    await newProject('Workshop bench and rack', '');
+    assert.equal((await project()).modules.length, 0);
+    await addItem('base', 'Bench cabinet');
+    await addItem('custom', 'Odd-size rack');
+    const piece = (await project()).modules.find((m) => m.name === 'Odd-size rack');
+    assert.equal(piece.components.length, 1);
+
+    await page.getByRole('button', { name: 'Add panel', exact: true }).click();
+    await fill('name', 'Wide shelf');
+    await fill('length', '1450');
+    await fill('breadth', '350');
+    await submit();
+    await page.getByRole('button', { name: 'copy Wide shelf', exact: true }).click();
+    let currentPiece = (await project()).modules.find((m) => m.id === piece.id);
+    assert.equal(currentPiece.components.length, 3);
+    assert.equal(new Set(currentPiece.components.map((c) => c.id)).size, 3);
+
+    await nav('review');
+    const warning = page
+      .locator('.review-section li')
+      .filter({ hasText: 'Wide shelf extends beyond the piece dimensions.' });
+    assert.equal(await warning.locator('button').getAttribute('data-focus'), piece.id);
+    await warning.getByRole('button', { name: 'Inspect' }).click();
+    assert.equal(await page.locator('#ds-props [name=name]').inputValue(), 'Odd-size rack');
+    await nav('review');
+    await page.locator('[data-review=update]').click();
+    await page.locator('#add').click();
+    await fill('name', 'Manual jig blank');
+    await submit();
+    const manual = (await project()).parts.find((p) => p.name === 'Manual jig blank');
+    assert.ok(manual && !manual.moduleId);
+
+    await nav('review');
+    await warning.getByRole('button', { name: 'Inspect' }).click();
+    await page.getByRole('button', { name: 'edit Wide shelf', exact: true }).click();
+    await fill('length', '500');
+    await submit();
+    await page.getByRole('button', { name: 'remove Wide shelf copy', exact: true }).click();
+    await page.getByRole('button', { name: 'Add panel', exact: true }).click();
+    await fill('name', 'Rear stretcher');
+    await fill('length', '500');
+    await fill('breadth', '80');
+    await panel.locator('[name=plane]').selectOption('xy');
+    await submit();
+
+    await nav('review');
+    await page.getByText(/1 missing · 1 changed · 1 obsolete/).waitFor();
+    await page.locator('[data-review=update]').click();
+    await page.waitForURL('**/#planner');
+    const updated = await project();
+    assert.deepEqual(
+      updated.parts.find((p) => p.id === manual.id),
+      manual,
+    );
+    assert.equal(updated.parts.filter((p) => p.moduleId === piece.id).length, 3);
+    assert.ok(updated.parts.some((p) => p.name.endsWith(' / Rear stretcher')));
+    assert.ok(!updated.parts.some((p) => p.name.endsWith(' / Wide shelf copy')));
+    await nav('review');
+    await page.getByText('The cut list matches the current drawing.').waitFor();
+
+    await nav('materials');
+    await page.locator('[data-material]').first().waitFor();
+    assert.ok((await page.locator('[data-material]').count()) >= 12);
+    await page.locator('#measure-units').selectOption('in');
+    await action('duplicate');
+    await fill('name', 'QA shop ply');
+    await fill('thickness', '23/32');
+    await fill('price', '55.25');
+    await submit();
+    await page.reload();
+    await page.getByRole('heading', { name: 'QA shop ply' }).waitFor();
+    await action('edit');
+    await fill('finish', 'Stone blue');
+    await submit();
+    await action('stock');
+    await fill('qty', '2');
+    await submit();
+    const stock = (await workspace()).stock.find((r) => r.material === 'QA shop ply');
+    assert.deepEqual([stock.price, stock.qty, stock.thickness], [55.25, 2, 18.25625]);
+    await action('cabinet');
+    await panel.locator('[name=moduleId]').selectOption(piece.id);
+    await submit();
+    currentPiece = (await project()).modules.find((m) => m.id === piece.id);
+    assert.deepEqual([currentPiece.material, currentPiece.thickness], ['QA shop ply', 18.25625]);
+
+    await nav('materials');
+    await action('planner');
+    await page.waitForURL('**/#planner');
+    const settings = (await project()).settings;
+    assert.deepEqual([settings.thickness, settings.width, settings.height], [18.25625, 2438.4, 1219.2]);
+    await page.locator('#add').click();
+    await fill('name', 'Ply offcut');
+    await submit();
+    const row = (await project()).parts.find((p) => p.name === 'Ply offcut');
+    assert.deepEqual(
+      [row.thickness, row.material, row.band, row.rotate],
+      [18.25625, 'QA shop ply', 'Birch veneer', false],
+    );
+
+    await nav('projects');
+    const [backup] = await Promise.all([page.waitForEvent('download'), action('backup')]);
+    const doc = JSON.parse(await readFile(await backup.path(), 'utf8'));
+    assert.equal(doc.customMaterials.find((m) => m.name === 'QA shop ply').finish, 'Stone blue');
+    await nav('costs');
+    await page.locator('[data-tab=proposal]').click();
+    assert.equal(await page.locator('[data-action=share],[data-action=revoke]').count(), 0);
+    const [offer] = await Promise.all([page.waitForEvent('download'), action('export-offer')]);
+    const html = await readFile(await offer.path(), 'utf8');
+    assert.equal(offer.suggestedFilename(), 'cubbie3d-offer.html');
+    assert.match(html, /<article class="op-proposal"/);
+    assert.match(html, /\$/);
+    assert.doesNotMatch(html, /<script|<link/i);
+    const units = page.locator('#measure-units');
+    await units.selectOption('mm');
+    assert.equal(await page.locator('[data-tab=proposal]').getAttribute('aria-current'), 'true');
+    await nav('planner');
+    const setup = page.locator('#setup');
+    await setup.locator('[name=material]').fill('Unsaved blank name');
+    await setup.locator('[name=width]').fill('23 3/4 in');
+    await setup.locator('[name=strategy]').selectOption('long');
+    await setup.locator('[name=useStock]').check();
+    await units.selectOption('in');
+    assert.equal(await setup.locator('[name=width]').inputValue(), '23 3/4');
+    assert.equal(await setup.locator('[name=material]').inputValue(), 'Unsaved blank name');
+    assert.equal(await setup.locator('[name=strategy]').inputValue(), 'long');
+    assert.equal(await setup.locator('[name=useStock]').isChecked(), true);
+    assert.equal((await project()).settings.width, 2438.4);
+    await setup.locator('[name=width]').fill('unfinished');
+    await units.selectOption('mm');
+    assert.equal(await units.inputValue(), 'in');
+    assert.equal(await setup.locator('[name=width]').inputValue(), 'unfinished');
+    await setup.locator('[name=width]').fill('23 3/4');
+    await units.selectOption('mm');
+    assert.equal(await setup.locator('[name=width]').inputValue(), '603.25');
+
+    await nav('assistant');
+    await page.locator('.ai-form textarea').fill('Add an L-shaped kitchen');
+    await page.locator('#ask').click();
+    await page.getByRole('heading', { name: 'Proposed changes' }).waitFor();
+    await units.selectOption('in');
+    assert.equal(await page.locator('.ai-form textarea').inputValue(), 'Add an L-shaped kitchen');
+    await page.getByRole('heading', { name: 'Proposed changes' }).waitFor();
+
+    await nav('materials');
+    await page.locator('[name=search]').fill('QA shop ply');
+    await action('edit');
+    // A user name can be identical to a translated navigation label.
+    await fill('name', 'Kitchen');
+    await submit();
+    await page.locator('[name=search]').fill('Kitchen');
+    await units.selectOption('mm');
+    assert.equal(await page.locator('[name=search]').inputValue(), 'Kitchen');
+    assert.equal(await page.getByRole('heading', { name: 'Kitchen', exact: true }).count(), 1);
+    await nav('help');
+    await page.locator('#interface-language').selectOption('es');
+    await page.getByRole('button', { name: 'Antes del corte', exact: true }).waitFor();
+    await nav('materials');
+    await page.getByRole('heading', { name: 'Biblioteca de materiales' }).waitFor();
+    await page.getByRole('heading', { name: 'Kitchen', exact: true }).waitFor();
+    assert.equal(await page.locator('.mat-item strong').first().textContent(), 'Kitchen');
+    assert.equal(await page.locator('.mat-detail dd').last().textContent(), '$55.25');
+    await nav('designer');
+    await page.locator('[data-d=Catalog]').first().click();
+    await page.getByRole('button', { name: 'Cocina', exact: true }).waitFor();
+    await nav('review');
+    await page.getByRole('heading', { name: 'Antes del corte', exact: true }).waitFor();
+    assert.deepEqual(errors, []);
+    console.log(
+      'PASS personal projects, custom panels, cut-list review and focus, material recipes, stock, local backup and USD offer',
+    );
+  } finally {
+    await context.close();
+  }
+}

@@ -522,3 +522,83 @@ rows.push(
     'Здесь появятся ссылки на опубликованные проекты и предложения.',
   ],
 );
+rows.push(
+  ...`
+Material library|Materialbibliothek|Biblioteca de materiales|Biblioteka materiałów|Biblioteca de materiais|Библиотека материалов
+Before cutting|Vor dem Zuschnitt|Antes del corte|Przed rozkrojem|Antes do corte|Перед раскроем
+Measurement units|Maßeinheiten|Unidades de medida|Jednostki miary|Unidades de medida|Единицы измерения
+inches|Zoll|pulgadas|cale|polegadas|дюймы
+Starting layout|Startvorlage|Diseño inicial|Układ początkowy|Disposição inicial|Начальная компоновка
+Blank drawing|Leere Zeichnung|Dibujo en blanco|Pusty rysunek|Desenho em branco|Пустой чертёж
+Custom furniture|Eigenes Möbelstück|Mueble personalizado|Mebel własny|Móvel personalizado|Мебель своей конструкции
+Base cabinet|Unterschrank|Mueble bajo|Szafka dolna|Armário inferior|Напольный шкаф
+Upper cabinet|Oberschrank|Mueble alto de pared|Szafka górna|Armário suspenso|Навесной шкаф
+Wall cabinet|Hängeschrank|Armario de pared|Szafka wisząca|Armário de parede|Настенный шкаф
+Bookcase|Bücherregal|Estantería|Regał na książki|Estante de livros|Книжный стеллаж
+Dining table|Esstisch|Mesa de comedor|Stół jadalniany|Mesa de jantar|Обеденный стол
+Dining chair|Esszimmerstuhl|Silla de comedor|Krzesło jadalniane|Cadeira de jantar|Обеденный стул
+Coffee table|Couchtisch|Mesa de centro|Stolik kawowy|Mesa de centro|Журнальный столик
+Entry bench|Flurbank|Banco de entrada|Ławka do przedpokoju|Banco de entrada|Скамья для прихожей
+L-shaped corner base|L-förmiger Eckunterschrank|Mueble bajo de esquina en L|Szafka dolna narożna w kształcie L|Armário inferior de canto em L|Угловой напольный шкаф Г-образной формы
+L-shaped kitchen|L-förmige Küche|Cocina en L|Kuchnia w kształcie L|Cozinha em L|Г-образная кухня
+L-shaped walk-in closet|L-förmige Ankleide|Vestidor en L|Garderoba w kształcie L|Closet em L|Г-образная гардеробная
+U-shaped walk-in closet|U-förmige Ankleide|Vestidor en U|Garderoba w kształcie U|Closet em U|П-образная гардеробная
+Dining table & four chairs|Esstisch mit vier Stühlen|Mesa de comedor con cuatro sillas|Stół i cztery krzesła|Mesa de jantar com quatro cadeiras|Обеденный стол с четырьмя стульями
+Catalog|Katalog|Catálogo|Katalog|Catálogo|Каталог
+Design catalog|Entwurfskatalog|Catálogo de diseños|Katalog projektów|Catálogo de desenhos|Каталог конструкций
+Browse catalog|Katalog durchsuchen|Explorar catálogo|Przeglądaj katalog|Explorar catálogo|Открыть каталог
+Add to your drawing|Zur Zeichnung hinzufügen|Añadir al dibujo|Dodaj do rysunku|Adicionar ao desenho|Добавить на чертёж
+Catalog categories|Katalogkategorien|Categorías del catálogo|Kategorie katalogu|Categorias do catálogo|Категории каталога
+Kitchen|Küche|Cocina|Kuchnia|Cozinha|Кухня
+Closets & storage|Schränke und Stauraum|Armarios y almacenaje|Garderoby i przechowywanie|Roupeiros e arrumação|Гардеробные и хранение
+Furniture|Möbel|Muebles|Meble|Mobiliário|Мебель
+My designs|Meine Entwürfe|Mis diseños|Moje projekty|Os meus desenhos|Мои конструкции
+Save arrangement|Anordnung speichern|Guardar disposición|Zapisz układ|Guardar disposição|Сохранить компоновку
+Drawing and cut list|Zeichnung und Zuschnittliste|Dibujo y lista de corte|Rysunek i lista formatek|Desenho e lista de corte|Чертёж и список деталей
+Fit and construction|Passung und Konstruktion|Encaje y construcción|Dopasowanie i konstrukcja|Ajuste e construção|Размеры и конструкция
+Sheet layout|Plattenaufteilung|Distribución del tablero|Rozkład na płycie|Distribuição na placa|Раскладка листов
+Update cut list|Zuschnittliste aktualisieren|Actualizar lista de corte|Aktualizuj listę formatek|Atualizar lista de corte|Обновить список деталей
+Inspect|Prüfen|Inspeccionar|Sprawdź|Inspecionar|Проверить
+Open designer|Konstruktion öffnen|Abrir diseñador|Otwórz edytor|Abrir editor|Открыть конструктор
+Open cut planner|Zuschnittplanung öffnen|Abrir planificador de corte|Otwórz planowanie rozkroju|Abrir planeador de corte|Открыть раскрой
+The cut list matches the current drawing.|Die Zuschnittliste entspricht der aktuellen Zeichnung.|La lista de corte coincide con el dibujo actual.|Lista formatek jest zgodna z aktualnym rysunkiem.|A lista de corte corresponde ao desenho atual.|Список деталей соответствует текущему чертежу.
+New material|Neues Material|Nuevo material|Nowy materiał|Novo material|Новый материал
+Find material|Material suchen|Buscar material|Szukaj materiału|Procurar material|Найти материал
+Material samples|Materialmuster|Muestras de materiales|Próbki materiałów|Amostras de materiais|Образцы материалов
+Name, finish or size|Name, Oberfläche oder Größe|Nombre, acabado o tamaño|Nazwa, wykończenie lub rozmiar|Nome, acabamento ou tamanho|Название, отделка или размер
+Family|Materialgruppe|Familia|Grupa materiałów|Família|Группа материалов
+All families|Alle Materialgruppen|Todas las familias|Wszystkie grupy|Todas as famílias|Все группы
+Material name|Materialname|Nombre del material|Nazwa materiału|Nome do material|Название материала
+Nominal size|Nennmaß|Tamaño nominal|Wymiar nominalny|Dimensão nominal|Номинальный размер
+Nominal size label|Nennmaßbezeichnung|Etiqueta de tamaño nominal|Opis wymiaru nominalnego|Descrição da dimensão nominal|Обозначение номинального размера
+Actual thickness|Iststärke|Espesor real|Rzeczywista grubość|Espessura real|Фактическая толщина
+Blank size|Rohmaß|Medida del tablero en bruto|Wymiar półproduktu|Dimensão da peça em bruto|Размер заготовки
+Blank length|Rohlänge|Largo en bruto|Długość półproduktu|Comprimento em bruto|Длина заготовки
+Blank width|Rohbreite|Ancho en bruto|Szerokość półproduktu|Largura em bruto|Ширина заготовки
+Grain direction|Faserrichtung|Dirección de la veta|Kierunek słojów|Direção do veio|Направление волокон
+Grain|Maserung|Veta|Usłojenie|Veio|Волокна
+Along blank length|Entlang der Rohlänge|A lo largo del tablero|Wzdłuż półproduktu|Ao longo da peça|Вдоль заготовки
+No grain|Ohne Maserung|Sin veta|Bez usłojenia|Sem veio|Без направления волокон
+Finish|Oberfläche|Acabado|Wykończenie|Acabamento|Отделка
+Price per blank|Preis je Rohling|Precio por tablero en bruto|Cena półproduktu|Preço por peça em bruto|Цена заготовки
+Preview color|Vorschaufarbe|Color de vista previa|Kolor podglądu|Cor de pré-visualização|Цвет образца
+Use in cut planner|Für Zuschnitt verwenden|Usar en el planificador de corte|Użyj w planowaniu rozkroju|Usar no planeador de corte|Использовать в раскрое
+Apply to design|Auf Entwurf anwenden|Aplicar al diseño|Zastosuj do projektu|Aplicar ao desenho|Применить к конструкции
+Apply material to design|Material auf Entwurf anwenden|Aplicar material al diseño|Zastosuj materiał do projektu|Aplicar material ao desenho|Применить материал к конструкции
+Apply material|Material anwenden|Aplicar material|Zastosuj materiał|Aplicar material|Применить материал
+Add to stock|Zum Lager hinzufügen|Añadir al inventario|Dodaj do magazynu|Adicionar ao stock|Добавить на склад
+Add material to stock|Material einlagern|Añadir material al inventario|Dodaj materiał do magazynu|Adicionar material ao stock|Добавить материал на склад
+Number of blanks|Anzahl der Rohlinge|Número de tableros en bruto|Liczba półproduktów|Número de peças em bruto|Количество заготовок
+Duplicate material|Material duplizieren|Duplicar material|Powiel materiał|Duplicar material|Создать копию материала
+Edit material|Material bearbeiten|Editar material|Edytuj materiał|Editar material|Изменить материал
+Save material|Material speichern|Guardar material|Zapisz materiał|Guardar material|Сохранить материал
+Cabinet or furniture|Schrank oder Möbelstück|Armario o mueble|Szafka lub mebel|Armário ou móvel|Шкаф или предмет мебели
+Board position|Plattenposition|Posición del tablero|Położenie płyty|Posição da placa|Положение панели
+Carcass or furniture frame|Korpus oder Möbelrahmen|Casco o estructura|Korpus lub rama mebla|Corpo ou estrutura do móvel|Корпус или каркас мебели
+Cabinet back panel|Schrankrückwand|Trasera del armario|Ścianka tylna szafki|Painel traseiro do armário|Задняя стенка шкафа
+Download offer|Angebot herunterladen|Descargar presupuesto|Pobierz ofertę|Descarregar proposta|Скачать предложение
+`
+    .trim()
+    .split('\n')
+    .map((line) => line.split('|')),
+);

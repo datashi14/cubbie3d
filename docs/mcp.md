@@ -41,7 +41,10 @@ Use `read_project` to obtain cabinet IDs, generated panel keys in `panelIndex`, 
 
 | Intent | Actions |
 | --- | --- |
-| Lay out and fit cabinets | `add_cabinet`, `edit_cabinet`, `move_cabinet`, `copy_cabinet`, `remove_cabinet`, `fit_niche` |
+| Lay out and fit cabinets | `add_cabinet`, `edit_cabinet`, `move_cabinet`, `align_items`, `copy_cabinet`, `remove_cabinet`, `fit_niche` |
+| Add an arrangement | `add_assembly` (built-in layout keys or workspace arrangement IDs) |
+| Construct custom furniture | `add_cabinet` with type `custom`, then `add_component`, `edit_component`, `remove_component` |
+| Assign measured stock | `apply_material` to a piece, back, or default sheet |
 | Edit interiors and finishes | `edit_column`, `edit_panel`, `replace_material`, `set_worktop_cutout` |
 | Reuse a design | `save_cabinet_preset`, `add_from_preset` |
 | Set the room and continuous surfaces | `set_room`, `add_room_feature`, `edit_room_feature`, `remove_room_feature` |
