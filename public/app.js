@@ -277,7 +277,7 @@ function navButton(key) {
 }
 function sidebar() {
   $('sidebar').innerHTML =
-    `<div class="brand"><img src="/mark.svg" alt="">Cubbie3D</div><nav aria-label="Workspace navigation"><div class="navsection"><div class="nav-title">Workbench</div>${['designer', 'planner', 'review', 'assistant'].map(navButton).join('')}</div><div class="navsection"><div class="nav-title">Library</div>${['projects', 'materials', 'stock', 'costs'].map(navButton).join('')}</div></nav><div class="sidefoot">${navButton('help')}<div class="version"><span>Personal studio</span><span>v0.1</span></div></div>`;
+    `<div class="brand"><img src="/mark.svg" alt="">Cubbie3D</div><nav aria-label="Workspace navigation"><div class="navsection"><div class="nav-title">Workbench</div>${['designer', 'planner', 'review', 'assistant'].map(navButton).join('')}<a class="navbtn" href="./object-scan/">${icon('cube', 18)}ObjectScan</a></div><div class="navsection"><div class="nav-title">Library</div>${['projects', 'materials', 'stock', 'costs'].map(navButton).join('')}</div></nav><div class="sidefoot">${navButton('help')}<div class="version"><span>Personal studio</span><span>v0.1</span></div></div>`;
   $('sidebar')
     .querySelectorAll('[data-nav]')
     .forEach(

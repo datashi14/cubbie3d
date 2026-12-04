@@ -218,12 +218,29 @@
     "issue": 7,
     "area": "Personal server, sharing and releases",
     "tests": [
+      "tests/object_scan_test.py",
       "tests/server_test.py",
       "tests/board_test.py",
       "tools/browser-check.mjs",
       "tests/i18n.mjs"
     ],
     "tasks": [
+      [
+        "done",
+        "Capture object photos in the browser, run local sparse reconstruction, and export a manually scaled STL."
+      ],
+      [
+        "done",
+        "Trace floor corners from a room reconstruction and export a scaled floor-plan SVG."
+      ],
+      [
+        "done",
+        "Label furniture and wall openings on a room scan and show approximate sizes in a furnished cutaway and floor plan."
+      ],
+      [
+        "next",
+        "Validate phone capture, object dimensions and draft floor plans against physical references."
+      ],
       [
         "done",
         "Run on loopback with Python, browser-local projects and optional SQLite accounts."

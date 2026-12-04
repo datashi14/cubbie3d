@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="theme-color" content="#173d37">
+    <title>ObjectScan · Cubbie3D</title>
+    <link rel="icon" href="../mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="../studio.css">
+    <link rel="stylesheet" href="./scan.css">
+  </head>
+  <body class="object-scan">
+    <header class="scan-header"><a href="../">← Cubbie3D workbench</a></header>
+    <main class="scan-layout">
+      <div class="scan-intro">
+        <h1>ObjectScan</h1>
+        <p>Turn phone photos into a 3D object or a draft room floor plan.</p>
+        <p id="availability" hidden></p>
+      </div>
+      <p id="error" role="alert" hidden></p>
+      <section class="scan-card" aria-labelledby="new-title">
+        <h2 id="new-title">Start a scan</h2>
+        <form id="new-scan">
+          <label>Scan type <select name="kind"><option value="object">Object</option><option value="room">Room floor plan</option></select></label>
+          <label>Scan name <input name="name" maxlength="100" required></label>
+          <label>Camera or lens (optional) <input name="camera" maxlength="120" placeholder="e.g. Android rear camera, 1×"></label>
+          <label>Reference length in mm (optional)
+            <input name="lengthMm" type="number" min="0.1" max="100000" step="any" aria-describedby="reference-help">
+          </label>
+          <p id="reference-help">Measure between two landmarks you can see in the photos. You can also enter this after reconstruction.</p>
+          <button class="btn primary">Create scan</button>
+        </form>
+      </section>
+      <section class="scan-card" id="active" aria-labelledby="scan-name" hidden>
+        <h2 id="scan-name"></h2>
+        <p id="status" role="status"></p>
+        <div id="capture" hidden>
+          <div id="object-guide">
+            <h3>Photograph the object</h3>
+            <ol>
+              <li>Keep the object still in soft light. Walk around it using the same rear lens and zoom.</li>
+              <li>Overlap each photo with the previous one. Make a second pass from a higher angle and keep the whole object in view.</li>
+              <li>Aim for 24–40 sharp photos. If you measured two landmarks, keep both visible from several angles.</li>
+            </ol>
+          </div>
+          <div id="room-guide" hidden>
+            <h3>Photograph the room</h3>
+            <ol>
+              <li>Follow the inside perimeter with one lens and zoom. Take overlapping photos along each wall and across corners.</li>
+              <li>Aim for 32–48 photos with the wall-to-floor junction visible from several positions. Use removable markers on plain walls where needed.</li>
+              <li>Measure one clear wall between its floor corners. You’ll mark those two corners first to set scale.</li>
+            </ol>
+          </div>
+          <div class="scan-actions">
+            <label class="scan-picker btn">Take a photo<input id="camera" type="file" accept="image/*" capture="environment"></label>
+            <label class="scan-picker btn">Add photos<input id="photos" type="file" accept="image/*" multiple></label>
+          </div>
+          <p id="photo-count"></p>
+          <button class="btn primary" id="process" type="button">Reconstruct mesh</button>
+        </div>
+        <div id="result" hidden>
+          <p id="mesh-info"></p>
+          <form id="map-item-form" hidden>
+            <h3>Mark an item on the scan</h3>
+            <label>Item type <select name="kind">
+              <option value="cabinet">Cabinet</option><option value="countertop">Countertop</option>
+              <option value="appliance">Appliance</option><option value="table">Table</option>
+              <option value="chair">Chair</option><option value="sofa">Sofa</option>
+              <option value="bed">Bed</option><option value="storage">Storage</option>
+              <option value="door">Door</option><option value="window">Window</option><option value="other">Other</option>
+            </select></label>
+            <label>Name (optional) <input name="name" maxlength="80" placeholder="e.g. Sink cabinet"></label>
+            <p id="map-pick-help"></p>
+            <p id="map-pick-count" aria-live="polite"></p>
+            <div class="scan-actions">
+              <button id="save-map-item" class="btn primary" disabled>Add to room</button>
+              <button id="cancel-map-item" type="button" class="btn">Cancel</button>
+            </div>
+          </form>
+          <canvas id="mesh" width="720" height="450" aria-label="Reconstructed mesh. Drag to rotate or use the buttons below."></canvas>
+          <div class="scan-actions" aria-label="Mesh view controls">
+            <button class="btn" type="button" data-turn="-1,0" aria-label="Rotate left">←</button>
+            <button class="btn" type="button" data-turn="1,0" aria-label="Rotate right">→</button>
+            <button class="btn" type="button" data-turn="0,-1" aria-label="Tilt up">↑</button>
+            <button class="btn" type="button" data-turn="0,1" aria-label="Tilt down">↓</button>
+            <button class="btn" type="button" id="zoom" aria-label="Toggle close-up">Zoom</button>
+          </div>
+          <form id="calibration">
+            <h3>Set scale for STL</h3>
+            <p>Pick two visible mesh vertices that match the landmarks you measured. Drag to turn the mesh between picks.</p>
+            <p id="selection" aria-live="polite">0 of 2 points selected</p>
+            <button type="button" id="clear-points" class="btn">Clear points</button>
+            <label>Distance between the points in mm <input id="length" type="number" required min="0.1" max="100000" step="any"></label>
+            <button class="btn primary" id="apply-scale" disabled>Apply scale</button>
+          </form>
+          <section id="room-plan" aria-labelledby="floor-title" hidden>
+            <form id="floor-form">
+              <h3 id="floor-title">Trace the floor outline</h3>
+              <p>Tap floor corners on the 3D preview in walking order, starting with the two ends of the wall you measured. The plan closes the last corner back to the first.</p>
+              <p id="floor-selection" aria-live="polite">0 corners marked</p>
+              <div class="scan-actions">
+                <button type="button" id="undo-corner" class="btn" disabled>Undo last corner</button>
+                <button type="button" id="clear-corners" class="btn" disabled>Clear corners</button>
+              </div>
+              <label>Measured first wall in mm <input id="first-wall" type="number" required min="10" max="100000" step="any"></label>
+              <button class="btn primary" id="create-floor" disabled>Create floor plan</button>
+            </form>
+            <div id="floor-output" hidden>
+              <h3>Saved floor plan</h3>
+              <div id="floor-drawing"></div>
+              <p id="floor-area"></p>
+              <p>Check the estimated lengths against the room before using this plan for a build.</p>
+              <a id="floor-download" class="btn primary" download="room-floor-plan.svg">Download SVG</a>
+              <section id="room-map-section" aria-labelledby="room-map-title" hidden>
+                <h3 id="room-map-title">Furnished room map</h3>
+                <p>Mark furniture, cabinets, counters, and openings on the scan. The map uses approximate shapes and sizes.</p>
+                <canvas id="room-map-view" width="720" height="440" aria-label="Furnished room map. Drag to orbit or use the rotation buttons."></canvas>
+                <div class="scan-actions">
+                  <button type="button" class="btn" data-room-turn="-1,0" aria-label="Rotate room left">←</button>
+                  <button type="button" class="btn" data-room-turn="1,0" aria-label="Rotate room right">→</button>
+                  <button type="button" class="btn" data-room-turn="0,1" aria-label="Tilt room up">↑</button>
+                  <button type="button" class="btn" data-room-turn="0,-1" aria-label="Tilt room down">↓</button>
+                  <button type="button" class="btn primary" id="start-map-item">Mark an item</button>
+                </div>
+                <p id="room-height-info"></p>
+                <form id="room-height-form">
+                  <label>Room height in mm <input id="room-height" type="number" min="200" max="12000" step="any" placeholder="Use estimated height"></label>
+                  <button id="save-room-height" class="btn">Update height</button>
+                </form>
+                <ol id="mapped-items"></ol>
+              </section>
+            </div>
+          </section>
+          <div id="export" hidden>
+            <p id="dimensions"></p>
+            <a id="download" class="btn primary" download>Download STL (mm)</a>
+          </div>
+        </div>
+        <div class="scan-actions scan-session-actions">
+          <button id="copy-scan-link" class="btn" type="button" aria-controls="scan-link">Copy phone link</button>
+          <a id="manifest" class="btn" download="objectscan-manifest.json">Download manifest</a>
+          <button id="remove" class="btn" type="button">Delete scan</button>
+        </div>
+        <div id="scan-link" hidden>
+          <label>Scan link <input id="scan-link-url" type="url" readonly></label>
+          <p id="scan-link-status" role="status"></p>
+        </div>
+      </section>
+      <section class="scan-card" aria-labelledby="saved-title">
+        <h2 id="saved-title">Saved scans</h2>
+        <p id="empty">Loading scans…</p>
+        <ul id="saved-scans"></ul>
+      </section>
+    </main>
+    <script type="module" src="./scan.js"></script>
+  </body>
+</html>

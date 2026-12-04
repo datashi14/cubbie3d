@@ -183,6 +183,11 @@ small {
   margin-bottom: 2px;
   letter-spacing: 0.003em;
 }
+a.navbtn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
 .navbtn.active,
 .navbtn.active:hover {
   background: #d4e8ad;

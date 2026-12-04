@@ -14,6 +14,10 @@ python3 server/app.py
 
 Open **http://127.0.0.1:8787**. The studio opens on an editable L-shaped kitchen. **New project** starts a separate blank drawing, a cabinet, a kitchen, walk-in closet, bedroom, lounge room, or one of your saved designs. Working projects autosave in this browser without a login. **Projects → Back up workspace** downloads your projects, stock, personal designs and materials together.
 
+## Scan an object or room
+
+Open **ObjectScan** in the sidebar to collect phone photos, reconstruct a mesh with local COLMAP, and export STL after applying a measured scale. Choose **Room floor plan** to trace visible floor corners, mark furniture and openings, and view an approximate furnished room in 3D or download its floor plan as SVG. See [ObjectScan setup and limitations](docs/object-scan.md).
+
 ## Build your first cabinet
 
 1. Open **Cabinet designer → Browse catalog**. Add kitchen bases or uppers, a walk-in closet, bookcase, table, chair, or a complete arrangement. **My designs → Custom furniture** lets you build a piece from individual panels. Switch the toolbar to inches to enter dimensions such as `24 3/4` or `3/4`.

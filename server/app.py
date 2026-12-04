@@ -19,6 +19,13 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlsplit
 
+if __package__:
+    from .object_scan import ScanError, ScanStore
+    from .scan_colmap import ColmapAdapter
+else:
+    from object_scan import ScanError, ScanStore
+    from scan_colmap import ColmapAdapter
+
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BODY = 8 * 1024 * 1024
 SESSION_AGE = 14 * 24 * 3600
@@ -212,14 +219,27 @@ class Handler(BaseHTTPRequestHandler):
                 return self.static(path)
             body = self.body() if self.command in ("PUT", "POST") else {}
             with closing_db(self.server.database) as db:
+                if path == "/api/object-scans" or path.startswith("/api/object-scans/"):
+                    return self.object_scan(db, path, body)
                 result, status = self.api(db, self.command if self.command != "HEAD" else "GET", path.rstrip("/"), body)
             self.json(status, result)
-        except ApiError as error:
+        except (ApiError, ScanError) as error:
             self.json(error.status, {"error": str(error)})
         except sqlite3.OperationalError:
             self.json(503, {"error": "The local database is temporarily unavailable."})
         except Exception:
             self.json(500, {"error": "The server could not complete this operation."})
+
+    def object_scan(self, db, path, body):
+        user = self.user(db, required=not self.local_access)
+        owner = user["id"] if user else "local"
+        method = "GET" if self.command == "HEAD" else self.command
+        status, result = self.server.scan_store.dispatch(owner, method, path.rstrip("/"), body)
+        if isinstance(result, bytes):
+            return self.respond(status, result, "model/stl", {
+                "Content-Disposition": 'attachment; filename="objectscan-mm.stl"',
+            })
+        self.json(status, result)
 
     def body(self):
         try:
@@ -418,6 +438,8 @@ def create_server(host, port, database, static_dir=None, public_origin=None):
     server.personal = is_loopback(host)
     server.static_dir = Path(static_dir or ROOT / "public").resolve()
     server.public_origin = public_origin
+    server.scan_store = ScanStore(db_path.with_name(db_path.name + ".object-scans"),
+                                  ColmapAdapter(os.getenv("CUBBIE3D_COLMAP")))
     return server
 
 

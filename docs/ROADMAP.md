@@ -68,6 +68,10 @@ Verification files include [assistant.mjs](../tests/assistant.mjs) · [assistant
 
 ## [Personal server, sharing and releases](https://github.com/datashi14/cubbie3d/issues/7)
 
+- [x] Capture object photos in the browser, run local sparse reconstruction, and export a manually scaled STL.
+- [x] Trace floor corners from a room reconstruction and export a scaled floor-plan SVG.
+- [x] Label furniture and wall openings on a room scan and show approximate sizes in a furnished cutaway and floor plan.
+- [ ] Validate phone capture, object dimensions and draft floor plans against physical references.
 - [x] Run on loopback with Python, browser-local projects and optional SQLite accounts.
 - [x] Save versioned projects and detect concurrent edits. Publish revocable read-only design and proposal snapshots.
 - [x] Exercise the desktop and mobile workflows in a real browser with an isolated database.
@@ -76,7 +80,7 @@ Verification files include [assistant.mjs](../tests/assistant.mjs) · [assistant
 - [ ] Complete native GitHub Projects setup using an account with project-write access.
 - [ ] Test additional browsers and audit keyboard navigation and language coverage across exports.
 
-Verification files include [server_test.py](../tests/server_test.py) · [board_test.py](../tests/board_test.py) · [browser-check.mjs](../tools/browser-check.mjs) · [i18n.mjs](../tests/i18n.mjs).
+Verification files include [object_scan_test.py](../tests/object_scan_test.py) · [server_test.py](../tests/server_test.py) · [board_test.py](../tests/board_test.py) · [browser-check.mjs](../tools/browser-check.mjs) · [i18n.mjs](../tests/i18n.mjs).
 
 ## [Local design workflow and shop usability](https://github.com/datashi14/cubbie3d/issues/8)
 
