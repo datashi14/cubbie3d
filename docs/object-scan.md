@@ -65,3 +65,17 @@ This is a sketch of one room and one floor level. The local COLMAP worker recons
 ## Verification
 
 Run `python3 -m unittest discover -s tests -p 'object_scan_test.py' -v`. The suite exercises the HTTP handler with an injected reconstruction adapter and checks the COLMAP command contract and PLY reader separately. For a real smoke test, run the app with COLMAP configured, add an overlapping photo set, review the mesh, apply a measured reference and open the STL in a slicer. Check both iOS Safari and Android Chrome when validating capture.
+
+## Experimental precision track
+
+The default remains the CPU sparse pipeline. A server with CUDA-enabled COLMAP 3.12 and a compatible NVIDIA GPU can opt into the dense Delaunay pipeline:
+
+```sh
+CUBBIE3D_COLMAP=colmap CUBBIE3D_SCAN_MODE=dense python3 server/app.py
+```
+
+The profile uses higher-resolution/features for alignment, an 80% registration minimum, image undistortion, geometrically consistent PatchMatch stereo, depth fusion, and dense Delaunay meshing. The job budget is 60 minutes. GPU stereo, real image quality, processing time and memory demand have not been validated here. The existing 50,000-face and PLY format limits remain deliberate guardrails: a larger dense mesh will fail rather than silently reduce precision. Next step is full-resolution storage with a simplified interactive preview and measured local error bounds. Use separate servers/data directories (or sequentially restart) for baseline versus dense tests. A failed dense job is not automatically replaced with a sparse result.
+
+For a more reliable scale, select and save three to twelve distinct measured pairs in the ObjectScan UI, then choose **Fit scale from 3–12 pairs**. Prefer long baselines along different axes and positions. This fits one least-squares scale; residual RMS and the worst absolute residual describe disagreement between input references, not accuracy on new measurements. Never silently drop a discrepant pair; inspect the cause and keep independent holdouts. The two-point mode is retained. The fitting tool `tools/scan_fit.py` is an experimental offline NumPy tool for explicitly selected metric XYZ plane/rim points; it reports residuals and rejects poorly covered rim arcs. It is not automatic segmentation, robust cylinder fitting or a CAD replacement.
+
+See [benchmark protocol](../tools/objectscan_benchmark/README.md), printable STL, editable SCAD source and blank result templates. The digital model and synthetic tests are software verification only; no physical scans, CUDA reconstruction, printed coupon or fitted part have been validated.

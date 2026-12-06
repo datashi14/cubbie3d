@@ -439,7 +439,7 @@ def create_server(host, port, database, static_dir=None, public_origin=None):
     server.static_dir = Path(static_dir or ROOT / "public").resolve()
     server.public_origin = public_origin
     server.scan_store = ScanStore(db_path.with_name(db_path.name + ".object-scans"),
-                                  ColmapAdapter(os.getenv("CUBBIE3D_COLMAP")))
+                                  ColmapAdapter(os.getenv("CUBBIE3D_COLMAP"), os.getenv("CUBBIE3D_SCAN_MODE", "sparse")))
     return server
 
 

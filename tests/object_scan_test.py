@@ -14,7 +14,7 @@ from server_test import MemorySocket, app
 from object_scan import ScanStore, save_manifest
 from scan_colmap import ColmapAdapter, ReconstructionError
 from scan_floor_plan import make_floor_plan
-from scan_mesh import calibrated_stl, inspect_mesh, read_colmap_mesh
+from scan_mesh import calibrated_stl, inspect_mesh, read_colmap_mesh, multi_reference_stl
 
 
 VERTICES = [(0., 0., 0.), (2., 0., 0.), (0., 1., 0.), (0., 0., 1.)]
@@ -142,6 +142,13 @@ class ScanHttpTests(unittest.TestCase):
         self.assertIn(b'filename="objectscan-mm.stl"', headers)
         self.assertIn(80.0, struct.unpack_from("<12fH", stl, 84)[3:12])
         self.assertEqual(self.request(url + "/model.stl", "HEAD")[1], b"")
+        status, manifest, _ = self.request(url + "/calibration", "PUT", {"references": [
+            {"vertices":[0,1],"lengthMm":80}, {"vertices":[0,2],"lengthMm":40},
+            {"vertices":[0,3],"lengthMm":40}]})
+        self.assertEqual(status, 200)
+        self.assertEqual(manifest["calibration"]["method"], "multi-reference-lengths")
+        self.assertEqual(manifest["calibration"]["residuals"]["maxAbsMm"], 0)
+
         self.assertEqual(self.request(url, "DELETE", {})[0], 200)
         self.assertEqual(self.request(url + "/model.stl")[0], 404)
 
@@ -278,6 +285,43 @@ class ColmapAndMeshTests(unittest.TestCase):
             (root / "bad.ply").write_bytes(PLY[:-1])
             with self.assertRaisesRegex(ValueError, "incomplete"):
                 read_colmap_mesh(root / "bad.ply")
+
+    def test_dense_command_contract(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            adapter = ColmapAdapter("missing-test-executable", "dense")
+            adapter.executable, adapter.available = root / "colmap", True
+            calls = []
+            def run(args, **kwargs):
+                calls.append(args)
+                if args[1] == "mapper":
+                    model = root / "sparse" / "0"
+                    model.mkdir()
+                    (model / "images.bin").write_bytes(struct.pack("<Q", 8))
+                if args[1] == "delaunay_mesher":
+                    (root / "mesh.ply").write_bytes(PLY)
+            with patch("scan_colmap.subprocess.run", side_effect=run):
+                mesh, registered = adapter.reconstruct(root / "images", root, 8, lambda _: None)
+            self.assertEqual(registered, 8)
+            self.assertEqual([c[1] for c in calls], ["feature_extractor", "exhaustive_matcher",
+                "mapper", "image_undistorter", "patch_match_stereo", "stereo_fusion", "delaunay_mesher"])
+            self.assertEqual(calls[-1][calls[-1].index("--input_type")+1], "dense")
+            self.assertEqual(len(mesh["faces"]), 4)
+
+    def test_multi_reference_scale_and_residuals(self):
+        mesh = {"vertices": VERTICES, "faces": FACES, "validation": inspect_mesh(VERTICES, FACES)}
+        refs = [{"vertices":[0,1],"lengthMm":80},{"vertices":[0,2],"lengthMm":40},
+                {"vertices":[0,3],"lengthMm":40}]
+        _, scale, validation, diagnostics = multi_reference_stl(mesh, refs)
+        self.assertEqual(scale, 40)
+        self.assertEqual(validation["dimensions"], [80,40,40])
+        self.assertEqual(diagnostics["maxAbsMm"], 0)
+        refs[2]["lengthMm"] = 41
+        _, _, _, diagnostics = multi_reference_stl(mesh, refs)
+        self.assertGreater(diagnostics["maxAbsMm"], 0)
+        refs[2]["vertices"] = [1,0]
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            multi_reference_stl(mesh, refs)
 
     def test_geometry_validation(self):
         with self.assertRaisesRegex(ValueError, "degenerate"):

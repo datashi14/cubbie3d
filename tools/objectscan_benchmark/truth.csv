@@ -1,0 +1,13 @@
+feature,role,nominal_mm,reading1_mm,reading2_mm,reading3_mm,instrument_bound_mm
+base_x,calibration,120,,,,
+base_y,holdout,80,,,,
+height,holdout,30,,,,
+base_thickness,holdout,8,,,,
+step_width,holdout,30,,,,
+step_depth,holdout,15,,,,
+boss_20_od,holdout,20,,,,
+boss_30_od,holdout,30,,,,
+hole_12_id,holdout,12,,,,
+hole_16_id,holdout,16,,,,
+slot_width,holdout,8,,,,
+slot_length,holdout,24,,,,

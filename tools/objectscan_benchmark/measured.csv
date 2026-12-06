@@ -1,0 +1,13 @@
+feature,scan_mm,pick_bound_mm,method
+base_x,,,
+base_y,,,
+height,,,
+base_thickness,,,
+step_width,,,
+step_depth,,,
+boss_20_od,,,
+boss_30_od,,,
+hole_12_id,,,
+hole_16_id,,,
+slot_width,,,
+slot_length,,,

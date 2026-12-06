@@ -83,6 +83,11 @@ def calibrated_stl(mesh, endpoints, length_mm):
     if distance <= math.hypot(*mesh["validation"]["dimensions"]) * 1e-6:
         raise ValueError("Select two distinct, well-separated reference points.")
     scale = length_mm / distance
+    return scaled_stl(mesh, scale)
+
+
+def scaled_stl(mesh, scale):
+    vertices, faces = mesh["vertices"], mesh["faces"]
     origin = [min(axis) for axis in zip(*vertices)]
     try:
         # Validate the actual float32 coordinates the slicer will receive.
@@ -97,3 +102,39 @@ def calibrated_stl(mesh, endpoints, length_mm):
         p, q, r = scaled[a], scaled[b], scaled[c]
         output.extend(STL_FACE.pack(*triangle_normal(p, q, r), *p, *q, *r, 0))
     return output, scale, validation
+
+def multi_reference_stl(mesh, references):
+    """Fit one similarity scale from independent known lengths; report residuals.
+    This is not a deformation correction or a dimensional accuracy certificate.
+    """
+    if not isinstance(references, list) or not 3 <= len(references) <= 12:
+        raise ValueError("Provide 3 to 12 measured reference pairs.")
+    vertices = mesh["vertices"]
+    minimum = math.hypot(*mesh["validation"]["dimensions"]) * 1e-6
+    distances, lengths, seen = [], [], set()
+    for reference in references:
+        if not isinstance(reference, dict):
+            raise ValueError("Invalid reference pair.")
+        pair, length = reference.get("vertices"), reference.get("lengthMm")
+        if (not isinstance(pair, list) or len(pair) != 2 or
+                any(type(i) is not int or not 0 <= i < len(vertices) for i in pair) or
+                type(length) not in (int, float) or not 0.1 <= length <= 100_000):
+            raise ValueError("Invalid reference pair or length.")
+        key = tuple(sorted(pair))
+        distance = math.dist(*(vertices[i] for i in pair))
+        if key in seen or distance <= minimum:
+            raise ValueError("Choose distinct, well-separated reference pairs.")
+        seen.add(key)
+        distances.append(distance)
+        lengths.append(length)
+    # Least squares through zero in physical millimetres.
+    scale = math.fsum(d*l for d, l in zip(distances, lengths)) / math.fsum(d*d for d in distances)
+    residuals = [scale*d-l for d, l in zip(distances, lengths)]
+    diagnostics = {
+        "residualsMm": residuals,
+        "rmsMm": math.sqrt(math.fsum(r*r for r in residuals) / len(residuals)),
+        "maxAbsMm": max(map(abs, residuals)),
+        "individualScales": [l/d for d, l in zip(distances, lengths)],
+    }
+    output, _, validation = scaled_stl(mesh, scale)
+    return output, scale, validation, diagnostics
