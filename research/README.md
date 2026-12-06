@@ -1,5 +1,7 @@
 # CPU-first precision geometry research
 
+Track progress in [issue #10](https://github.com/datashi14/cubbie3d/issues/10).
+
 Status: proposed experiments; no physical accuracy claims. Existing ObjectScan remains the control. Track this programme alongside the physical validation tasks in [roadmap](../docs/ROADMAP.md) and [ObjectScan](../docs/object-scan.md).
 
 ## Objective
@@ -27,7 +29,7 @@ Determine whether ordinary iOS/Android RGB photographs and commodity CPU process
 | RES-010 | Uncertainty and reliability gates | Empirical interval coverage and failure reporting |
 
 ## Experiment matrix
-Use immutable identical images and predetermined metrics for paired algorithm comparisons. Each isolated arm changes only the named factor relative to E00; freeze configurations before opening the holdout. Run E06–E08 as an explicit 2x2 factorial for calibration and dense reconstruction with matching E00/E01/E02 arms; E07 is reserved for dense/fitting interaction with E00/E02/E03.
+Use immutable identical images and predetermined metrics for paired algorithm comparisons. Each isolated arm changes only the named factor relative to E00; freeze configurations before opening the holdout. Use E00/E01/E02/E06 as a 2x2 factorial for calibration and dense reconstruction; use E00/E02/E03/E07 for the dense/fitting interaction.
 | ID | Arm |
 |---|---|
 | E00 | Current CPU COLMAP sparse and manual single-scale baseline |
