@@ -17,12 +17,12 @@ import threading
 if __package__:
     from .scan_colmap import ReconstructionError
     from .scan_floor_plan import make_floor_plan
-    from .scan_mesh import calibrated_stl, inspect_mesh
+    from .scan_mesh import calibrated_stl, inspect_mesh, multi_reference_stl
     from .scan_room_map import ITEMS, OPENINGS, MAX_ITEMS, room_map
 else:
     from scan_colmap import ReconstructionError
     from scan_floor_plan import make_floor_plan
-    from scan_mesh import calibrated_stl, inspect_mesh
+    from scan_mesh import calibrated_stl, inspect_mesh, multi_reference_stl
     from scan_room_map import ITEMS, OPENINGS, MAX_ITEMS, room_map
 
 MIN_PHOTOS = 8
@@ -264,7 +264,7 @@ class ScanStore:
                 return len(manifest["photos"])
 
         try:
-            count = update(status="processing", stage="Preparing photos")
+            count = update(status="processing", stage="Preparing photos", adapter=self.adapter.name)
             # Stage only photos referenced by the committed manifest.
             with tempfile.TemporaryDirectory(prefix="job-", dir=folder) as temp:
                 workspace = Path(temp)
@@ -350,20 +350,29 @@ class ScanStore:
 
     def calibrate(self, folder, manifest, body):
         mesh = self.mesh(folder, manifest)
-        length = body.get("lengthMm")
-        require(type(length) in (int, float) and 0.1 <= length <= 100_000, 400,
-                "Enter a reference length between 0.1 and 100,000 mm.")
-        endpoints = body.get("vertices")
+        references = body.get("references")
         try:
-            output, scale, validation = calibrated_stl(mesh, endpoints, length)
+            if references is not None:
+                output, scale, validation, diagnostics = multi_reference_stl(mesh, references)
+                calibration = {"references": references, "residuals": diagnostics,
+                               "method": "multi-reference-lengths"}
+                reference = {"lengthMm": references[0]["lengthMm"]}
+            else:
+                length = body.get("lengthMm")
+                require(type(length) in (int, float) and 0.1 <= length <= 100_000, 400,
+                        "Enter a reference length between 0.1 and 100,000 mm.")
+                endpoints = body.get("vertices")
+                output, scale, validation = calibrated_stl(mesh, endpoints, length)
+                calibration = {"vertices": endpoints, "method": "manual-mesh-vertices"}
+                reference = {"lengthMm": length}
         except ValueError as error:
             raise ScanError(400, str(error)) from None
         previous = manifest["calibration"]
         filename = f"{secrets.token_hex(8)}.stl"
         atomic_write(folder / filename, output)
-        manifest["scaleReference"] = {"lengthMm": length}
-        manifest["calibration"] = {"vertices": endpoints, "mmPerUnit": scale, "validation": validation,
-                                   "file": filename, "method": "manual-mesh-vertices", "units": "mm"}
+        manifest["scaleReference"] = reference
+        manifest["calibration"] = {**calibration, "mmPerUnit": scale, "validation": validation,
+                                   "file": filename, "units": "mm"}
         save_manifest(folder, manifest)
         if previous:
             (folder / previous["file"]).unlink(missing_ok=True)

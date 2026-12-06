@@ -12,6 +12,7 @@ const priorRoom = {heightMm: 2400, heightSource: 'assumed', items: []};
 let shownPlan, shownRoom, mapPreview, mappedScan;
 let mapPicking = false, mapPoints = [];
 let uploadProgress = '';
+let references = [];
 const scanPath = (suffix = '') => `${base}/${session.id}${suffix}`;
 
 function scanLink(id) {
@@ -45,7 +46,19 @@ function setPoints(indices) {
   pointControls();
 }
 
+function renderReferences() {
+  el('reference-list').replaceChildren(...references.map(ref => {
+    const li = document.createElement('li');
+    li.textContent = `Vertices ${ref.vertices.join('–')}: ${ref.lengthMm} mm`;
+    return li;
+  }));
+  pointControls();
+}
+
 function pointControls() {
+  el('add-reference').disabled = busy || points.length !== 2 || references.length >= 12;
+  el('apply-references').disabled = busy || references.length < 3;
+  el('reset-references').disabled = busy || references.length === 0;
   el('apply-scale').disabled = busy || points.length !== 2;
   el('clear-points').disabled = busy || points.length === 0;
   el('create-floor').disabled = busy || points.length < 3;
@@ -180,6 +193,9 @@ function render() {
       + (issues ? ` Geometry warnings: ${boundaryEdges} open edges, ${nonManifoldEdges} non-manifold edges, ${windingConflicts} winding conflicts.` : '');
   }
   el('export').hidden = room || !calibration;
+  el('reference-quality').textContent = calibration?.residuals
+    ? `Reference fit RMS: ${calibration.residuals.rmsMm.toFixed(3)} mm; worst: ${calibration.residuals.maxAbsMm.toFixed(3)} mm. Check independent dimensions; this is not an accuracy certificate.`
+    : '';
   if (calibration) {
     const format = new Intl.NumberFormat(undefined, {maximumSignificantDigits: 4});
     el('dimensions').textContent = `Calibrated bounding box: ${calibration.validation.dimensions.map(n => format.format(n)).join(' × ')} mm.`;
@@ -214,6 +230,8 @@ async function show(scan) {
     displayedMesh = undefined;
     mapPicking = false;
     mapPoints = [];
+    references = scan.calibration?.references ?? [];
+    renderReferences();
     el('length').value = scan.scaleReference?.lengthMm ?? '';
     el('first-wall').value = scan.floorPlan?.firstWallMm ?? scan.scaleReference?.lengthMm ?? '';
     setPoints(scan.floorPlan?.corners ?? scan.calibration?.vertices ?? []);
@@ -403,6 +421,28 @@ for (const button of document.querySelectorAll('[data-turn]')) {
 }
 el('zoom').addEventListener('click', event => event.currentTarget.setAttribute('aria-pressed', String(preview?.zoom() ?? false)));
 el('clear-points').addEventListener('click', () => setPoints([]));
+el('add-reference').addEventListener('click', () => {
+  const length = el('length').valueAsNumber;
+  if (points.length !== 2 || !el('length').reportValidity() || references.length >= 12) return;
+  if (references.some(ref => ref.vertices.every(i => points.includes(i)))) {
+    errorMessage('Choose a different reference pair.');
+    return;
+  }
+  references = [...references, {vertices: [...points], lengthMm: length}];
+  setPoints([]);
+  el('length').value = '';
+  renderReferences();
+});
+el('reset-references').addEventListener('click', () => {
+  references = [];
+  renderReferences();
+});
+el('apply-references').addEventListener('click', () => {
+  if (references.length < 3) return;
+  action(async () => {
+    session = await request(scanPath('/calibration'), 'PUT', {references});
+  });
+});
 el('calibration').addEventListener('submit', event => {
   event.preventDefault();
   if (points.length !== 2) return;
