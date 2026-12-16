@@ -210,18 +210,28 @@ test('stone cutout datums span all contributing cabinets and skip the cut list',
   assert.match(stoneHtml(p, d), /Cutout X 701/);
   assert.ok(!toCutParts(d).some((p) => p.material === 'Stone'));
 });
-test('rotated continuous runs preserve cabinet-local coordinates at a quarter turn', () => {
-  const modules = [
-    item('sink', { id: 'a', angle: 90, width: 600, worktop: 'stone', z: 0 }),
-    item('base', { id: 'b', angle: 90, worktop: 'stone', z: 600, appliance: 'Hob' }),
-  ];
-  const d = buildProject({ modules, room: { continuousRuns: true } }),
-    slab = d.bought.find((x) => x.category === 'Stone');
-  assert.equal(slab.width, 1200);
-  assert.deepEqual(
-    slab.cutouts.map((c) => c.x),
-    [90, 690],
-  );
+test('continuous stone runs join unequal cabinets and keep cutout datums at every quarter turn', () => {
+  for (const [angle, axis, reverse] of [
+    [0, 'x', false], [90, 'z', false], [180, 'x', true], [270, 'z', true],
+  ]) {
+    const stone = (gap) => {
+      const modules = [
+        item('sink', { id: 'a', angle, width: 600, worktop: 'stone', [axis]: reverse ? 900 + gap : 0 }),
+        item('base', {
+          id: 'b', angle, width: 900, worktop: 'stone', [axis]: reverse ? 0 : 600 + gap, appliance: 'Hob',
+          cutout: { x: 110, z: 86, width: 390, depth: 430 },
+        }),
+      ];
+      return buildProject({ modules, room: { continuousRuns: true } }).bought.filter(
+        (part) => part.category === 'Stone',
+      );
+    };
+    const slabs = stone(0);
+    assert.equal(slabs.length, 1, String(angle));
+    assert.equal(slabs[0].width, 1500);
+    assert.deepEqual(slabs[0].cutouts.map((c) => [c.moduleId, c.x]), [['a', 90], ['b', 710]]);
+    assert.deepEqual(stone(300).map((slab) => slab.width), [600, 900]);
+  }
 });
 test('a hood, material change, offset footprint or room column breaks the run', () => {
   const m = [
@@ -465,4 +475,70 @@ test('knobs, cup pulls and edge pulls put the right marks on the selected front'
   assert.ok(edge.hardware.some((h) => h.sku === 'EDGE-PULL'));
   assert.ok(edge.panels.find((p) => p.key === 'door0').ops.some((o) => o.note.includes('bottom edge')));
   assert.ok(!edge.panels.find((p) => p.key === 'door0').holes.some((h) => h.kind === 'Handle fixing'));
+});
+
+test('room openings check the doorway, inward swing, and window sill', () => {
+  const cabinet = item('base', { x: 400 });
+  const door = { kind: 'Door', wall: 'back', at: 400, sill: 0, width: 800, height: 2100 };
+  const warnings = (position, feature = door) =>
+    buildProject({ modules: [{ ...cabinet, ...position }], room: { features: [feature] } }).warnings;
+  assert.match(warnings({})[0]?.text ?? '', /blocks room door/i);
+  assert.match(warnings({ z: 300 })[0]?.text ?? '', /door swing/i);
+  assert.deepEqual(warnings({ z: 801 }), []);
+  assert.deepEqual(warnings({ x: 1200 }), []);
+  const window = { ...door, kind: 'Window', sill: 1000, height: 900 };
+  assert.deepEqual(warnings({}, window), []);
+  assert.match(warnings({ y: 800 }, window)[0]?.text ?? '', /blocks room window/i);
+  assert.ok(warnings({ x: 100, z: 600, angle: 90 }, { ...door, wall: 'left' })
+    .some((warning) => /door swing/i.test(warning.text)));
+  assert.ok(warnings({ x: 400, z: 2640 }, { ...door, wall: 'front' })
+    .some((warning) => /blocks room door/i.test(warning.text)));
+});
+
+test('pantry mounting plies reach the underside of standard and thicker fixed shelves', () => {
+  for (const type of ['splitPantry', 'larderStorage']) {
+    for (const pantryStorage of [{}, { 'pantry-divider-0': { thickness: 25 } }]) {
+      const { panels, solids } = buildModule(item(type, { pantryStorage }));
+      const shelf = solids.find((solid) => solid.name === 'Shelf above drawers');
+      if (Object.keys(pantryStorage).length) assert.equal(shelf.h, 25);
+      const supports = solids.filter((solid) => solid.name === 'Drawer mounting panel ply');
+      assert.equal(supports.length, 4);
+      for (const support of supports) {
+        assert.ok(Math.abs(support.y + support.h - shelf.y) < 1e-8);
+        const part = panels.find((panel) => panel.id === support.panelId);
+        assert.ok(Math.abs(part.height - support.h) < 1e-8);
+      }
+    }
+  }
+});
+
+test('automatic and explicit runners use the same travel in the drawing and clearance warnings', () => {
+  for (const runner of ['Side mount', 'Blum MERIVOBOX K']) {
+    const cabinet = item('drawers', { runner, depth: 550 });
+    const plan = (depth, pantryStorage) =>
+      buildProject({ modules: [{ ...cabinet, pantryStorage }], room: { depth } });
+    const travel = (design) =>
+      design.modules[0].solids.find((solid) => solid.panelId === cabinet.id + ':df0-0').motion.travel;
+    const automatic = plan(900);
+    const explicit = plan(900, { 'df0-0': { runnerLength: 500 } });
+    assert.equal(travel(automatic), 500);
+    assert.equal(travel(explicit), 500);
+    assert.match(automatic.warnings[0].text, /strike a room wall/);
+    assert.deepEqual(automatic.warnings, explicit.warnings);
+    assert.deepEqual(plan(1100).warnings, []);
+  }
+});
+
+test('drawer fronts retain derived fractional heights in the drawing and cutting list', () => {
+  const cabinet = item('drawers');
+  const design = buildProject({ modules: [cabinet] });
+  const cuts = toCutParts(design);
+  const fronts = design.parts.filter((panel) => panel.key.startsWith('df'));
+  assert.equal(fronts.length, 3);
+  for (const panel of fronts) {
+    const solid = design.modules[0].solids.find((solid) => solid.panelId === panel.id);
+    const cut = cuts.find((cut) => cut.id === panel.id);
+    assert.ok(Math.abs(cut.height - 242.66666666666667) < 1e-8);
+    assert.equal(cut.height, solid.h);
+  }
 });

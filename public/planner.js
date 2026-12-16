@@ -8,6 +8,9 @@ import {
   lengthFormData,
 } from './units.js';
 import { icon, esc, formDialog, uid, download, partCode } from './ui.js';
+import { buildProject } from './designer/model.js';
+import { cutListChanges, editCutRow, reviewCutList } from './cut-list.js';
+import { maxPlanPieces } from './optimizer.js';
 export const colors = [
   '#a9c6a8',
   '#e9ce93',
@@ -101,7 +104,7 @@ export function editPart(ctx, row) {
     thickness: ctx.project.settings.thickness,
     band: ctx.project.settings.band,
   };
-  formDialog(
+  const dialog = formDialog(
     row ? 'Edit part' : 'Add part',
     `<label>Part name<input name="name" value="${esc(p.name)}" placeholder="e.g. Adjustable shelf" required maxlength="100" autofocus></label><div class="field-pair"><label>Length (${getUnits()})${lengthInput('width', p.width, { min: 1, max: 100000 })}</label><label>Width (${getUnits()})${lengthInput('height', p.height, { min: 1, max: 100000 })}</label></div><div class="field-pair"><label>Quantity<input name="qty" type="number" min="1" max="500" value="${p.qty}" required></label><label>Material<input name="material" maxlength="100" value="${esc(p.material)}" required></label></div><label>Board thickness (${getUnits()})${lengthInput('thickness', p.thickness || '', { min: 0.1, max: 1000, required: false, placeholder: 'Optional' })}</label><fieldset><legend>Edge banding</legend><div class="band-fields">${['Top', 'Right', 'Bottom', 'Left'].map((n, i) => `<label><input type="checkbox" name="e${i}" ${p.edges?.[i] ? 'checked' : ''}>${n}</label><input name="band${i}" aria-label="${n} band material" maxlength="100" value="${esc(p.edgeBands?.[i] || p.band || '')}" placeholder="Band material">`).join('')}</div></fieldset><label>Shop note<input name="note" maxlength="500" value="${esc(p.note || '')}"></label><label class="checkrow"><input name="rotate" type="checkbox" ${p.rotate ? 'checked' : ''}>Allow 90° rotation</label>`,
     (f) => {
@@ -120,13 +123,28 @@ export function editPart(ctx, row) {
       data.edgeBands = [0, 1, 2, 3].map((i) => String(f.get('band' + i) || '').trim());
       data.note = String(f.get('note') || '').trim();
       if (!data.name || !data.material) return false;
-      if (row) Object.assign(row, data);
-      else ctx.project.parts.push(data);
+      const total = ctx.project.parts.reduce((sum, part) => sum + Number(part.qty ?? 1), 0);
+      const nextTotal = total - (row ? Number(row.qty ?? 1) : 0) + data.qty;
+      if (nextTotal > Math.max(maxPlanPieces, total)) {
+        quantity.setCustomValidity('A cut plan supports up to 1,000 pieces. Reduce quantities or split the project.');
+        quantity.reportValidity();
+        return false;
+      }
+      if (row) {
+        const changes = { ...data };
+        delete changes.plannerOverrides;
+        if (data.rotate === row.rotate) delete changes.rotate;
+        if (data.material === row.material) delete changes.material;
+        if (data.edges.every((value, i) => value === Boolean(row.edges?.[i]))) delete changes.edges;
+        editCutRow(row, changes);
+      } else ctx.project.parts.push(data);
       ctx.save();
       ctx.refresh();
     },
     row ? 'Save changes' : 'Add part',
   );
+  const quantity = dialog.querySelector('[name="qty"]');
+  quantity.oninput = () => quantity.setCustomValidity('');
 }
 const blankType = (sheet) => (sheet.stockKind === 'offcut' ? 'Offcut' : 'Sheet');
 const blankLabel = (sheet, index) => blankType(sheet) + ' ' + String(index + 1).padStart(2, '0');
@@ -235,12 +253,14 @@ export function mountPlanner(el, ctx) {
       s = p.settings,
       rows = p.parts,
       sh = plan.sheets[idx] ?? plan.sheets[0];
+    const review = reviewCutList(p, buildProject(p));
     idx = Math.max(0, plan.sheets.indexOf(sh));
     const alternative = smallerBlank(sh, Number(s.margin ?? 10));
     const metric = (i, t, v, u, sub) =>
       `<div class="metric"><div class="metric-label">${icon(i, 16)}${t}</div><div class="metric-value">${v}<small>${u}</small></div><div class="metric-note">${sub}</div></div>`;
     el.innerHTML = `<div class="page-title"><div><div class="project-tag">${icon('folder', 15)}${esc(p.name)}</div><h1>Cut planner</h1><p>Arrange parts, compare yields, and prepare your cutting sheets.</p></div><div class="actions">${btn('drilling-cards', 'print', 'Drilling cards')}${btn('shop-packet', 'print', 'Shop packet')}${btn('print', 'print', 'Print plan')}${btn('add', 'plus', 'Add part', 'primary')}</div></div>
  <div class="metrics">${metric('ring', 'Material yield', num(plan.utilization), '%', plan.placed + ' of ' + plan.count + ' pieces placed')}${metric('layers', 'Full sheets used', plan.fullSheets, '', supplyTotals(plan))}${metric('ruler', 'Cut length', distanceValue(plan.cutLength), distanceUnit(), distanceValue(plan.edgeLength) + ' ' + distanceUnit() + ' of edge banding')}</div>
+ ${review.stale ? `<div class="warning" role="alert">${icon('info')}Cut list is out of date. ${cutListChanges(review)} design rows. Update before exporting. <button type="button" id="update-cut-list">Update cut list</button></div>` : ''}
  ${plan.invalid.length || plan.unplaced.length ? `<div class="warning" role="alert">${icon('info')}Check these parts: ${esc([...new Set([...plan.invalid, ...plan.unplaced].map((r) => r.name))].join(', '))}. Verify size, quantity, rotation, and available stock.</div>` : ''}
  <div class="plan-grid"><section class="panel map-panel"><header class="panel-head"><div><span class="panel-icon">${icon('plan', 17)}</span><h2>Cutting layout</h2></div><button class="icon-btn" id="enlarge" title="Enlarge layout" aria-label="Enlarge layout">${icon('expand', 16)}</button></header><div class="canvas-top"><select id="sheet" aria-label="Current sheet or offcut">${plan.sheets.map((sheet, i) => `<option value="${i}" ${i === idx ? 'selected' : ''}>${blankLabel(sheet, i)} · ${esc(sheet.material)}${sheet.thickness ? ' · ' + lengthWithUnit(sheet.thickness) : ''}</option>`).join('') || '<option>No sheets</option>'}</select>${sh?.stockName ? '<span>' + esc(sh.stockName) + '</span>' : ''}</div><div class="canvas" id="drawing">${drawSheet(sh, rows, selected, p.keptOffcuts, idx)}</div><div class="legend"><span><i class="key cut"></i>Part</span><span><i class="key off"></i>Offcut</span><span><i class="key band"></i>Edge banding</span><span class="unit">${getUnits()}</span></div>${alternative ? '<p class="blank-tip">' + esc(alternative) + '</p>' : ''}</section>
  <section class="panel settings-panel"><header class="panel-head"><div><span class="panel-icon">${icon('tune', 17)}</span><h2>Sheet setup</h2></div></header><form id="setup"><label>Material<input name="material" value="${esc(s.material)}" required maxlength="100"></label><div class="field-pair"><label>Length <small>${getUnits()}</small>${lengthInput('width', s.width, { min: 1, max: 100000 })}</label><label>Width <small>${getUnits()}</small>${lengthInput('height', s.height, { min: 1, max: 100000 })}</label></div><div class="field-pair"><label>Saw kerf <small>${getUnits()}</small>${lengthInput('kerf', s.kerf, { min: 0, max: 100 })}</label><label>Edge trim <small>${getUnits()}</small>${lengthInput('margin', s.margin, { min: 0, max: 1000 })}</label></div><label>Offcut priority<select name="strategy">${[
@@ -263,7 +283,7 @@ export function mountPlanner(el, ctx) {
         'Part rotation',
         '<label>Rotation for all parts<select name="mode"><option value="off">Lock grain orientation</option><option value="on">Allow 90° rotation</option></select></label>',
         (f) => {
-          for (const r of p.parts) r.rotate = f.get('mode') === 'on';
+          for (const r of p.parts) editCutRow(r, { rotate: f.get('mode') === 'on' });
           ctx.save();
           render();
         },
@@ -271,6 +291,8 @@ export function mountPlanner(el, ctx) {
       );
     el.querySelector('#drilling-cards').onclick = () => ctx.printDrillingCards();
     el.querySelector('#shop-packet').onclick = () => ctx.printShopPacket();
+    if (review.stale) el.querySelector('#update-cut-list').onclick = () => ctx.onParts(review.rows);
+    for (const id of ['print', 'csv']) el.querySelector('#' + id).disabled = review.stale;
     el.querySelector('#print').onclick = () => printPlan(ctx);
     el.querySelector('#add').onclick = () => editPart(ctx);
     el.querySelector('#enlarge').onclick = () => {
@@ -298,7 +320,7 @@ export function mountPlanner(el, ctx) {
       s.strategy = f.get('strategy');
       s.useStock = f.has('useStock');
       s.reuseOffcuts = f.has('reuseOffcuts');
-      for (const r of rows) if (r.material === old) r.material = mat;
+      if (old !== mat) for (const r of rows) if (r.material === old) editCutRow(r, { material: mat });
       ctx.save();
       render();
       ctx.notify('Sheet settings applied');
@@ -323,7 +345,7 @@ export function mountPlanner(el, ctx) {
         pick(e);
       }
     };
-    el.querySelector('tbody').onclick = (e) => {
+    el.querySelector('.part-panel tbody').onclick = (e) => {
       const tr = e.target.closest('tr[data-id]');
       if (!tr) return;
       const r = rows.find((v) => v.id === tr.dataset.id);
@@ -350,7 +372,7 @@ export function mountPlanner(el, ctx) {
       const quote = (v) =>
         '"' +
         String(v ?? '')
-          .replace(/^[=+@-]/, "'$&")
+          .replace(/^\s*[=+@-]/, "'$&")
           .replaceAll('"', '""') +
         '"';
       download(
@@ -368,6 +390,7 @@ export function mountPlanner(el, ctx) {
             'Bottom',
             'Left',
             ...(getUnits() === 'in' ? ['Length (in)', 'Width (in)'] : []),
+            'Top band', 'Right band', 'Bottom band', 'Left band', 'Shop note',
           ],
           ...rows.map((r) => [
             r.name,
@@ -378,6 +401,8 @@ export function mountPlanner(el, ctx) {
             r.rotate,
             ...Array.from({ length: 4 }, (_, i) => !!r.edges?.[i]),
             ...(getUnits() === 'in' ? [formatLength(r.width), formatLength(r.height)] : []),
+            ...Array.from({ length: 4 }, (_, i) => (r.edges?.[i] ? r.edgeBands?.[i] || r.band || '' : '')),
+            r.note,
           ]),
         ]
           .map((line) => line.map(quote).join(','))

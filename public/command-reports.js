@@ -9,9 +9,10 @@ import {
   routerFile,
   elevationSvg,
 } from './designer/documents.js';
-import { costJob, allocateBands } from './ops-model.js';
-import { workspacePriceCurrency } from './ops-currency.js';
+import { allocateBands } from './ops-model.js';
+import { estimateCost, estimateInputs } from './ops-estimate.js';
 import { optimize } from './optimizer.js';
+import { cutListChanges, reviewCutList } from './cut-list.js';
 
 const groupHardware = (items) => {
   const counts = new Map();
@@ -74,25 +75,21 @@ export function projectReport(p, args, workspace = {}) {
         workspace,
       ),
     );
-  if (kind === 'estimate') {
-    const bom =
-      !id && (p.costSource === 'plan' || !p.modules.length)
-        ? { parts: p.parts, hardware: [], bought: [] }
-        : scoped;
+  if (kind === 'estimate')
     return summary(
-      costJob({
-        ...bom,
-        stock,
-        catalog: workspace.catalog || [],
-        terms: { ...workspace.terms, currency: workspacePriceCurrency(workspace) },
-        settings: p.settings,
-      }),
+      estimateCost(p, estimateInputs(p, { design: data, moduleId: id, source: id ? 'design' : undefined }), workspace),
     );
-  }
   if (kind === 'edge_stock')
     return summary(allocateBands(id ? scoped.parts : p.parts, stock, 10, p.settings.band || ''));
-  if (kind === 'cut_plan')
+  if (kind === 'cut_plan') {
+    const review = reviewCutList(
+      id ? { ...p, parts: p.parts.filter(includes) } : p,
+      scoped,
+    );
+    if (review.stale)
+      throw Error('Cut list is out of date. ' + cutListChanges(review) + ' design rows. Update before exporting.');
     return summary(optimize(id ? p.parts.filter(includes) : p.parts, p.settings, stock));
+  }
   if (kind === 'drilling_cards')
     return {
       name: 'drilling-cards.html',

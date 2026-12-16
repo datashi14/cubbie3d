@@ -41,7 +41,7 @@ function vertices(s, open, pantryDrawers) {
     [x, y + h, z + d],
   ];
   if (!motion || !open || (motion.pantryDrawer && !pantryDrawers)) return ps;
-  if (motion.slide) return ps.map(([a, b, c]) => [a, b, c + open * (motion.travel ?? 230)]);
+  if (motion.slide) return ps.map(([a, b, c]) => [a, b, c + open * motion.travel]);
   const ang = open * Math.PI * ((motion.angle ?? 86.4) / 180) * motion.sign,
     cs = Math.cos(ang),
     sn = Math.sin(ang);

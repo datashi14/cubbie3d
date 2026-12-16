@@ -6,7 +6,7 @@ function axes(m) {
   const a = ((m.angle % 360) + 360) % 360;
   if (a === 90) return { origin: m.z, cross: m.x + m.depth, angle: a };
   if (a === 180) return { origin: -m.x - m.width, cross: m.z + m.depth, angle: a };
-  if (a === 270) return { origin: -m.z - m.depth, cross: m.x, angle: a };
+  if (a === 270) return { origin: -m.z - m.width, cross: m.x, angle: a };
   return { origin: m.x, cross: m.z, angle: 0 };
 }
 const profiles = [

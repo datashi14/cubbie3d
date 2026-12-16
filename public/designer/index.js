@@ -1,7 +1,8 @@
 import { shelfPreview } from './shelf-preview.js';
 import { isStoragePantry, pantryLayouts } from './pantry.js';
 import { fitEpsilon } from '../measurement.js';
-import { makeModule, presets, uid, buildProject, defaultRoom, footprint, r1, toCutParts } from './model.js';
+import { makeModule, presets, uid, buildProject, defaultRoom, footprint, r1 } from './model.js';
+import { reviewCutList } from '../cut-list.js';
 import { componentList, componentAction } from './custom-editor.js';
 import { drawerKits } from './drawer-kits.js';
 import { createView } from './view.js';
@@ -530,9 +531,10 @@ export function mountDesigner(el, ctx) {
     if (canEditStorage(m) && Number(m.sections) === 1 && m.cells?.[0] && result.sections === 1) {
       result.cells = { ...m.cells, 0: { ...m.cells[0], shelves: result.shelves, drawers: result.drawers } };
     }
-    if (isStoragePantry(m.type)) {
+    const storageInputs = inputs.filter((input) => input.name.startsWith('storage:'));
+    if (storageInputs.length) {
       result.pantryStorage = structuredClone(m.pantryStorage ?? {});
-      for (const input of inputs.filter((input) => input.name.startsWith('storage:'))) {
+      for (const input of storageInputs) {
         const [, key, field] = input.name.split(':');
         const row = (result.pantryStorage[key] ??= {});
         const value = values.get(input.name);
@@ -585,6 +587,7 @@ export function mountDesigner(el, ctx) {
 
     record(() => Object.assign(m, v));
     msg(ctx, 'Cabinet updated');
+    return true;
   }
   function storageControls(model) {
     const groups = new Map();
@@ -593,7 +596,13 @@ export function mountDesigner(el, ctx) {
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group).push(panel);
     }
-    const labels = { elevation: 'Bottom from cabinet floor', depth: 'Depth', height: 'Front height' };
+    const labels = {
+      elevation: 'Bottom from cabinet floor',
+      depth: 'Depth',
+      height: 'Front height',
+      thickness: 'Fixed shelf thickness',
+      runnerLength: 'Runner length',
+    };
     return section(
       'Individual storage dimensions',
       '<p>Leave fields empty to use automatic measurements.</p>' +
@@ -616,15 +625,12 @@ export function mountDesigner(el, ctx) {
                             'storage:' + panel.pantryStorage.settingsKey + ':' + field,
                             model.m.pantryStorage?.[panel.pantryStorage.settingsKey]?.[field],
                             {
-                              min:
-                                field === 'depth'
-                                  ? panel.key.startsWith('rack-')
-                                    ? 25
-                                    : 80
-                                  : field === 'height'
-                                    ? 40
-                                    : 0,
-                              max: field === 'depth' && panel.key.startsWith('rack-') ? 160 : 12000,
+                              min: panel.key.startsWith('rack-') && field === 'depth'
+                                ? 25
+                                : ({ depth: 80, height: 40, thickness: 6, runnerLength: 200 }[field] ?? 0),
+                              max: panel.key.startsWith('rack-') && field === 'depth'
+                                ? 160
+                                : ({ thickness: 80, runnerLength: 1200 }[field] ?? 12000),
                               required: false,
                               placeholder: 'Auto · ' + formatLength(size),
                             },
@@ -987,7 +993,7 @@ export function mountDesigner(el, ctx) {
           ),
         ),
       ) +
-      (isStoragePantry(m.type) ? storageControls(model) : '') +
+      (model.panels.some((panel) => panel.pantryStorage) ? storageControls(model) : '') +
       '<p class="ds-draft-status" role="status"></p>' +
       '<button type="submit" class="primary">Apply changes</button></form>' +
       '<div class="ds-stack">' +
@@ -1198,7 +1204,23 @@ export function mountDesigner(el, ctx) {
       '</div>'
     );
   }
-  let previewFrame;
+  let previewFrame, savedFormValues;
+  const formValues = (form) => JSON.stringify([...new FormData(form)]);
+  function withAppliedDimensions(action) {
+    const form = el.querySelector('#ds-props');
+    const pending = form && (formValues(form) !== savedFormValues || form.querySelector('[data-unit-draft]'));
+    if (!pending) return action();
+    if (!form.reportValidity()) return;
+    formDialog(
+      'Apply pending cabinet changes?',
+      '<p>Apply the dimensions in the drawing before preparing the cut list. Cancel to keep editing.</p>',
+      () => {
+        if (!updateFields(active())) return false;
+        action();
+      },
+      'Apply changes and continue',
+    );
+  }
   function queuePreview(form) {
     cancelAnimationFrame(previewFrame);
     previewFrame = requestAnimationFrame(() => {
@@ -1383,6 +1405,7 @@ export function mountDesigner(el, ctx) {
       });
       const form = el.querySelector('#ds-props');
       if (form) {
+        savedFormValues = formValues(form);
         form.oninput = () => queuePreview(form);
         form.onsubmit = (e) => {
           e.preventDefault();
@@ -1761,8 +1784,7 @@ export function mountDesigner(el, ctx) {
         case 'roomPlan':
           return plan();
         case 'send':
-          ctx.onParts(toCutParts(data));
-          return;
+          return withAppliedDimensions(() => ctx.onParts(reviewCutList(p, data).rows));
         case 'fit':
           return view.reset();
         case 'front':
@@ -1925,7 +1947,7 @@ export function mountDesigner(el, ctx) {
         case 'swap':
           return replaceBoard();
         case 'shopPacket':
-          return ctx.printShopPacket();
+          return withAppliedDimensions(() => ctx.printShopPacket());
         case 'drill': {
           const d = currentDocs();
           return printSheet(

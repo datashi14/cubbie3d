@@ -1,5 +1,7 @@
 import { fitEpsilon, sameLength } from './measurement.js';
 
+export const maxPlanPieces = 1000;
+
 // Dimensions and lengths are millimetres. Waste is percent of gross sheet area.
 export const defaultSettings = {
   width: 2440,
@@ -160,7 +162,7 @@ export function optimize(rows = [], settings = {}, stock = []) {
       !Number.isInteger(qty) ||
       qty < 1 ||
       qty > 500 ||
-      parts.length + qty > 1000
+      parts.length + qty > maxPlanPieces
     ) {
       invalid.push({ ...row, reason: 'Check dimensions and quantity (500 per row, 1,000 pieces per plan).' });
       continue;

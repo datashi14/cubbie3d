@@ -1,4 +1,5 @@
-import { footprint, toCutParts } from './model.js';
+import { footprint } from './model.js';
+import { reviewCutList } from '../cut-list.js';
 import { partCode } from '../ui.js';
 import { formatLength, getUnits, lengthWithUnit } from '../units.js';
 
@@ -371,16 +372,7 @@ export function panelDiagram(p, { card = false } = {}) {
   );
 }
 export function workshopRows(project, data) {
-  const generated = new Map(toCutParts(data).map((row) => [row.id, row]));
-  const rows = [];
-  for (const row of project.parts ?? []) {
-    if (!row.moduleId) rows.push(row);
-    else if (generated.has(row.id)) {
-      rows.push(generated.get(row.id));
-      generated.delete(row.id);
-    }
-  }
-  return [...rows, ...generated.values()];
+  return reviewCutList(project, data).rows;
 }
 
 export const workshopTable = (head, rows) =>

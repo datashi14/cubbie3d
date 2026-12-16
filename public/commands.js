@@ -10,8 +10,8 @@ import {
   buildModule,
   buildProject,
   footprint,
-  toCutParts,
 } from './designer/model.js';
+import { editCutRow, reviewCutList } from './cut-list.js';
 import { defaultSettings, optimize } from './optimizer.js';
 import { uid } from './ui.js';
 import { projectReport } from './command-reports.js';
@@ -399,8 +399,7 @@ function byId(list, id) {
   return i;
 }
 export function regenerate(p) {
-  const generated = toCutParts(buildProject(p));
-  p.parts = [...p.parts.filter((r) => !r.moduleId), ...generated];
+  p.parts = reviewCutList(p, buildProject(p)).rows;
 }
 export function applyCommands(project, actions, workspace = {}) {
   return executeCommands(project, actions, workspace).project;
@@ -539,6 +538,7 @@ export function executeCommands(project, actions, workspace = {}) {
         for (const r of p.parts)
           if (r.material === a.from) {
             r.material = a.to;
+            if (r.plannerOverrides?.material) r.plannerOverrides.material = a.to;
             matched = true;
           }
         if (p.settings.material === a.from) {
@@ -612,7 +612,7 @@ export function executeCommands(project, actions, workspace = {}) {
         });
         break;
       case 'edit_part':
-        Object.assign(p.parts[byId(p.parts, id)], changes);
+        editCutRow(p.parts[byId(p.parts, id)], changes);
         break;
       case 'remove_part':
         p.parts.splice(byId(p.parts, id), 1);

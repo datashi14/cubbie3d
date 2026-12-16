@@ -42,7 +42,8 @@ const identity = (v, label) => {
 function checkedProject(p) {
   if (!record(p) || !words(p.name) || !(Array.isArray(p.parts) || Array.isArray(p.modules)))
     problem('Choose a Cubbie3D project JSON file.');
-  for (const part of list(p.parts ?? [], 1000, 'Cut list')) {
+  if (p.parts != null && !Array.isArray(p.parts)) problem('Invalid cut list.');
+  for (const part of p.parts ?? []) {
     if (
       !record(part) ||
       !optional(part.qty, 1, 500, true) ||
@@ -57,8 +58,6 @@ function checkedProject(p) {
     )
       problem('Invalid cut-list part dimensions, edge settings, or quantities.');
   }
-  if ((p.parts || []).reduce((n, r) => n + Number(r.qty ?? 1), 0) > 1000)
-    problem('Projects support up to 1,000 cut pieces.');
   for (const m of list(p.modules ?? [], 150, 'Cabinet design')) {
     if (
       !record(m) ||
@@ -72,13 +71,19 @@ function checkedProject(p) {
   for (const m of p.modules || []) {
     if (m.type === 'custom') checkComponents(m.components);
     if (m.pantryStorage != null) {
-      const limits = { elevation: [0, 12000], depth: [25, 12000], height: [40, 12000] };
+      const limits = {
+        elevation: [0, 12000],
+        depth: [25, 12000],
+        height: [40, 12000],
+        thickness: [6, 80],
+        runnerLength: [200, 1200],
+      };
       if (
         !record(m.pantryStorage) ||
         Object.keys(m.pantryStorage).length > 512 ||
         Object.entries(m.pantryStorage).some(
           ([key, dims]) =>
-            !/^(?:(?:sh|df|full-df)\d+-\d+|rack-\d+-\d+-base)$/.test(key) ||
+            !/^(?:(?:sh|df|full-df)\d+-\d+|rack-\d+-\d+-base|pantry-divider-\d+)$/.test(key) ||
             !record(dims) ||
             Object.entries(dims).some(
               ([field, value]) =>
