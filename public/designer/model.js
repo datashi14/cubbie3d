@@ -334,6 +334,7 @@ export function buildModule(input) {
       w += dw;
       d += dh;
     }
+    [w, h, d] = [w, h, d].map(cleanMm);
     if (Math.min(w, d, h) < 1) {
       addWarn(name + ' offsets produce an empty part');
       return null;
@@ -344,15 +345,14 @@ export function buildModule(input) {
       !override.material && material === m.material && opts.kind !== 'front' && opts.kind !== 'back';
     const recipeGrain =
       !override.material && opts.kind === 'back' ? m.backGrain : caseStock ? m.caseGrain : undefined;
-    const cutLength = exactCuts || !Number.isInteger(dw) || !Number.isInteger(dh) ? cleanMm : Math.floor;
     const panel = {
       id: m.id + ':' + key,
       key,
       moduleId: m.id,
       name: m.name + ' / ' + name,
       label: name,
-      width: cutLength(width),
-      height: cutLength(height),
+      width,
+      height,
       thickness,
       qty: 1,
       grain:
@@ -493,9 +493,9 @@ export function buildModule(input) {
     : 0;
   const storageChecks = [];
   const describeStorage = (panel, group, defaults, checks, settingsKey = panel?.key) => {
-    if (!storagePantry || !panel) return;
+    if (!panel) return;
     panel.pantryStorage = { group, defaults, settingsKey };
-    storageChecks.push({ ...checks, name: panel.label, group });
+    if (checks) storageChecks.push({ ...checks, name: panel.label, group });
   };
   const doorZ = m.inset ? D - t : D;
   const shelfDepth = storagePantry
@@ -706,20 +706,28 @@ export function buildModule(input) {
       const drawers = clamp(Math.floor(sections.drawers ?? m.drawers), 0, 20);
       const available = boxH - 2 * t;
       const railOn = sections.rail ?? m.rail;
+      let mountingHeight = drawerZone;
       if (internalDrawers && drawers > 0 && shelves > 0 && m.drawerDivider !== false) {
+        const key = 'pantry-divider-' + c;
+        const defaults = { thickness: t };
+        const { thickness } = parseStorage(key, defaults);
         const separator = board(
-          'pantry-divider-' + c,
+          key,
           'Shelf above drawers',
           'xz',
           cx,
-          leg + t + drawerZone - t,
+          leg + t + drawerZone - thickness,
           backStart + backT,
           cell,
-          t,
+          thickness,
           shelfDepth,
           { kind: 'shelf' },
         );
-        if (separator) estimateShelf(separator, false);
+        if (separator) {
+          mountingHeight -= thickness;
+          estimateShelf(separator, false);
+          describeStorage(separator, 'Fixed shelf · column ' + (c + 1), defaults);
+        }
       }
       if (!openAppliance)
         for (let n = 0; n < shelves; n++) {
@@ -743,7 +751,7 @@ export function buildModule(input) {
             depth,
             { kind: 'shelf' },
           );
-          describeStorage(shelf, 'Shelves · column ' + (c + 1), defaults, {
+          if (storagePantry) describeStorage(shelf, 'Shelves · column ' + (c + 1), defaults, {
             y,
             height: t,
             min: leg + t + drawerZone,
@@ -796,7 +804,7 @@ export function buildModule(input) {
                   leg + t,
                   backStart + backT,
                   t,
-                  drawerZone,
+                  mountingHeight,
                   doorZ - backStart - backT - 30,
                   { edges: [false, false, false, false] },
                 ),
@@ -829,7 +837,7 @@ export function buildModule(input) {
           };
           const dimensions = storagePantry ? parseStorage(drawerSettingsKey, defaults) : defaults;
           const y = internalDrawers ? dimensions.elevation - g / 2 : leg + t + n * unit,
-            slide = { slide: true, ...(internalDrawers ? { pantryDrawer: true } : {}) },
+            slide = { slide: true, travel: 0, ...(internalDrawers ? { pantryDrawer: true } : {}) },
             pantry = m.type === 'drawerPantry' || internalDrawers,
             drawerFaceZ = internalDrawers ? doorZ - 32 : pantry && m.inset ? D - t : D,
             drawerDepth = usableD - (D - drawerFaceZ),
@@ -838,6 +846,15 @@ export function buildModule(input) {
             frontH = internalDrawers ? dimensions.height : unit - g - (m.handle === 'gola' ? 30 : 0);
           const frontY =
             y + g / 2 + (!internalDrawers && m.handle === 'gola' && m.golaPosition === 'bottom' ? 30 : 0);
+          const kit = Object.hasOwn(drawerKits, m.runner) ? drawerKits[m.runner] : null;
+          const automaticRunner = kit
+            ? kit.lengths.filter((length) => length + kit.clearance <= drawerDepth).at(-1)
+            : Math.floor((drawerDepth - 30) / 50) * 50;
+          const requestedRunner = storage[drawerSettingsKey]?.runnerLength;
+          const supportedLength = kit ? kit.lengths.includes(requestedRunner) : requestedRunner >= 200 && requestedRunner % 50 === 0;
+          const runnerLength = supportedLength && requestedRunner <= automaticRunner ? requestedRunner : automaticRunner;
+          if (requestedRunner != null && runnerLength !== requestedRunner)
+            addWarn('Drawer ' + (n + 1) + ' uses an automatic runner length because the requested length does not fit');
           const drawerFront = board(
             frontKey,
             'Drawer front ' + (c + 1) + '.' + (n + 1),
@@ -853,18 +870,17 @@ export function buildModule(input) {
           describeStorage(
             drawerFront,
             'Drawers · column ' + (c + 1),
-            defaults,
-            {
+            { ...(storagePantry ? defaults : {}), runnerLength: Math.max(0, automaticRunner ?? 0) },
+            storagePantry ? {
               y: dimensions.elevation,
               height: Math.max(frontH, 12 + t + Math.min(unit - 42, fullDrawerPantry ? 135 : 115)),
               min: leg + t,
               max: leg + t + drawerZone - t,
-            },
+            } : undefined,
             drawerSettingsKey,
           );
-          if (Object.hasOwn(drawerKits, m.runner)) {
-            const kit = drawerKits[m.runner],
-              nl = kit.lengths.filter((l) => l + kit.clearance <= drawerDepth).at(-1);
+          if (kit) {
+            const nl = runnerLength;
             if (
               !nl ||
               frontH < kit.height + 18 ||
@@ -873,7 +889,7 @@ export function buildModule(input) {
               addWarn(m.runner + ' does not fit drawer ' + (n + 1));
               continue;
             }
-            if (pantry) slide.travel = nl;
+            slide.travel = nl;
             const bottomW = drawerWidth - kit.bottomAllowance,
               backW = drawerWidth - kit.backAllowance,
               bottomD = nl - kit.lengthAllowance,
@@ -919,7 +935,7 @@ export function buildModule(input) {
             continue;
           }
           const bw = drawerWidth - 26,
-            bd = Math.floor((drawerDepth - 30) / 50) * 50,
+            bd = runnerLength,
             bh = Math.min(
               internalDrawers ? unit - 42 : frontH - 25,
               internalDrawers ? (fullDrawerPantry ? 135 : 115) : 180,
@@ -928,7 +944,7 @@ export function buildModule(input) {
             addWarn('Drawer ' + (n + 1) + ' lacks runner or box clearance');
             continue;
           }
-          if (pantry) slide.travel = bd;
+          slide.travel = bd;
           const bx = drawerX + 13,
             bz = drawerFaceZ - bd,
             by = y + 12;
@@ -1418,12 +1434,13 @@ export function buildProject(project = {}) {
   const warnings = modules.flatMap((v) => v.warnings);
   modules.forEach(({ m }, i) => {
     const a = footprint(m);
+    const occupiedHeight = m.height + m.topBox + (m.worktop === 'none' ? 0 : m.topThickness);
     if (
       a.x < -fitEpsilon ||
       a.z < -fitEpsilon ||
       a.x + a.width > room.width + fitEpsilon ||
       a.z + a.depth > room.depth + fitEpsilon ||
-      m.y + m.height + m.topBox + (m.worktop === 'none' ? 0 : m.topThickness) > room.height + fitEpsilon
+      m.y + occupiedHeight > room.height + fitEpsilon
     )
       warnings.push({ moduleId: m.id, text: m.name + ' · Extends beyond room envelope' });
     const frontHits = new Set(),
@@ -1432,10 +1449,10 @@ export function buildProject(project = {}) {
       if (!['front', 'rack'].includes(s.kind) || !s.motion || s.decorative) continue;
       if (s.motion.slide) {
         const travel = s.motion.travel;
-        const distances = travel ? [0.25, 0.5, 0.75, 1].map((fraction) => fraction * travel) : [230];
-        for (const distance of distances)
+        if (!travel) continue;
+        for (const fraction of [0.25, 0.5, 0.75, 1])
           for (const x of [s.x, s.x + s.w, s.x + s.w / 2])
-            points.push(worldPoint(m, [x, s.y + s.h / 2, s.z + distance + (travel ? s.d : 0)]));
+            points.push(worldPoint(m, [x, s.y + s.h / 2, s.z + s.d + fraction * travel]));
       } else {
         const pivot = s.motion.hinge;
         for (const fraction of [0.25, 0.5, 0.75, 1]) {
@@ -1459,11 +1476,33 @@ export function buildProject(project = {}) {
     for (const target of frontHits)
       warnings.push({ moduleId: m.id, text: m.name + ' · Opening front may strike ' + target });
     for (const f of room.features ?? []) {
+      const wall = f.wall ?? 'back';
+      const along = wall === 'front' || wall === 'back';
+      if (f.kind === 'Door' || f.kind === 'Window') {
+        if (!rangesOverlap(m.y, occupiedHeight, f.sill ?? 0, f.height)) continue;
+        const low = along ? a.x : a.z;
+        const length = along ? a.width : a.depth;
+        if (!rangesOverlap(low, length, f.at, f.width)) continue;
+        const cross = along ? a.z : a.x;
+        const crossSize = along ? a.depth : a.width;
+        const reverse = wall === 'front' || wall === 'right';
+        const distance = reverse ? (along ? room.depth : room.width) - cross - crossSize : cross;
+        if (distance <= fitEpsilon && distance + crossSize > fitEpsilon) {
+          warnings.push({ moduleId: m.id, text: m.name + ' · Blocks room ' + f.kind.toLowerCase() });
+        } else if (f.kind === 'Door' && distance > 0) {
+          // Room doors have no hinge setting. Check a 90° inward swing from either jamb.
+          const fromStart = Math.max(0, low - f.at);
+          const fromEnd = Math.max(0, f.at + f.width - low - length);
+          const fromJamb = Math.min(fromStart, fromEnd);
+          if (Math.hypot(distance, fromJamb) < f.width - fitEpsilon)
+            warnings.push({ moduleId: m.id, text: m.name + ' · May obstruct room door swing' });
+        }
+        continue;
+      }
       if (f.kind !== 'Column') continue;
-      const dist = f.depth ?? 300,
-        along = ['front', 'back'].includes(f.wall);
-      const fx = along ? f.at : f.wall === 'left' ? 0 : room.width - dist,
-        fz = along ? (f.wall === 'back' ? 0 : room.depth - dist) : f.at;
+      const dist = f.depth ?? 300;
+      const fx = along ? f.at : wall === 'left' ? 0 : room.width - dist,
+        fz = along ? (wall === 'back' ? 0 : room.depth - dist) : f.at;
       if (
         rangesOverlap(a.x, a.width, fx, along ? f.width : dist) &&
         rangesOverlap(a.z, a.depth, fz, along ? dist : f.width) &&

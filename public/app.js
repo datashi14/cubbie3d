@@ -1,12 +1,13 @@
 import { getUnits, setUnits, lengthInput } from './units.js';
 import { assemblyTypes, modulesForItem, roomTemplates, createRoomLayout } from './designer/catalog.js';
 import { icon, esc, uid, formDialog } from './ui.js';
-import { optimize, defaultSettings } from './optimizer.js';
+import { optimize, defaultSettings, maxPlanPieces } from './optimizer.js';
 import { copyProject } from './ops-backup.js';
 import { mountPlanner, drawSheet } from './planner.js';
 import { prepareShopPacket, shopPacketHtml } from './shop-packet.js';
 import { drillingHtml, previewDrillingCards, printSheet } from './designer/documents.js';
-import { defaultRoom, buildProject, toCutParts } from './designer/model.js';
+import { defaultRoom, buildProject } from './designer/model.js';
+import { cutListChanges, reviewCutList } from './cut-list.js';
 const storeKey = 'cubbie3d.workspace.v1';
 const views = {
   planner: ['Cut planner', 'plan'],
@@ -34,7 +35,7 @@ function blank(name) {
 function sample() {
   const p = blank('Corner kitchen');
   p.modules = modulesForItem('assembly:lKitchen', { room: p.room });
-  p.parts = toCutParts(buildProject(p));
+  p.parts = reviewCutList(p, buildProject(p)).rows;
   return p;
 }
 function initial() {
@@ -179,8 +180,8 @@ function chooseProject() {
           });
         if (getUnits() === 'in' && !layout.includes('custom:'))
           p.modules.forEach((m) => (m.cutPrecision = 'exact'));
-        const generated = toCutParts(buildProject(p));
-        if (generated.reduce((n, r) => n + r.qty, 0) <= 1000) p.parts = generated;
+        const generated = reviewCutList(p, buildProject(p)).rows;
+        if (generated.reduce((n, r) => n + r.qty, 0) <= maxPlanPieces) p.parts = generated;
       }
       state.projects.push(p);
       state.activeId = p.id;
@@ -190,6 +191,18 @@ function chooseProject() {
     'Create project',
   );
 }
+function saveCutList(p, rows) {
+  if (rows.reduce((n, r) => n + Number(r.qty ?? 1), 0) > maxPlanPieces) {
+    notify('The cut planner supports 1,000 pieces per project. Split the drawing into smaller projects.');
+    return false;
+  }
+  const previous = p.parts;
+  p.parts = rows;
+  if (save()) return true;
+  p.parts = previous;
+  return false;
+}
+
 const ctx = {
   get project() {
     return active();
@@ -252,21 +265,29 @@ const ctx = {
     const p = active();
     const packet = prepareShopPacket(p, state.stock);
     if (!packet.rows.length) return notify('Add a cabinet or a cut-list part before printing.');
-    try {
-      printSheet('Shop packet · ' + p.name, shopPacketHtml(p, packet, drawSheet));
-    } catch (error) {
-      notify(error.message);
+    const print = () => {
+      try {
+        printSheet('Shop packet · ' + p.name, shopPacketHtml(p, packet, drawSheet));
+      } catch (error) {
+        notify(error.message);
+      }
+    };
+    if (packet.review.stale) {
+      return formDialog(
+        'Update cut list before printing',
+        '<p>' + cutListChanges(packet.review) + ' design rows. Updating preserves manual parts and planner overrides.</p>',
+        () => {
+          if (!saveCutList(p, packet.rows)) return false;
+          render();
+          print();
+        },
+        'Update and print',
+      );
     }
+    print();
   },
-  onParts(parts) {
-    const p = active();
-    const combined = [...p.parts.filter((r) => !r.moduleId), ...parts];
-    if (combined.reduce((n, r) => n + Number(r.qty ?? 1), 0) > 1000) {
-      notify('The cut planner supports 1,000 pieces per project. Split the drawing into smaller projects.');
-      return;
-    }
-    p.parts = combined;
-    save();
+  onParts(rows) {
+    if (!saveCutList(active(), rows)) return;
     navigate('planner');
     notify('Design parts sent to the cut planner');
   },

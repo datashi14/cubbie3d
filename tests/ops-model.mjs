@@ -149,6 +149,28 @@ test('invalid imports fail before mutating the workspace', () => {
     /section/,
   );
 });
+test('workspace backups preserve older jobs beyond the optimizer capacity', () => {
+  const oversized = {
+    id: 'oversized',
+    name: 'Workshop',
+    parts: [500, 500, 1].map((qty, i) => ({ ...panel, id: 'part-' + i, qty })),
+    modules: [],
+  };
+  const other = { id: 'other', name: 'Other job', parts: [], modules: [] };
+  const workspace = {
+    projects: [oversized, other],
+    activeId: other.id,
+    snapshots: {
+      oversized: [{ id: 'revision', at: '2026-12-15T00:00:00Z', project: oversized }],
+    },
+  };
+  const restored = decodeWorkspace(JSON.stringify(backupWorkspace(workspace)));
+  assert.equal(restored.activeId, other.id);
+  assert.deepEqual(restored.projects.map((p) => p.id), [oversized.id, other.id]);
+  assert.deepEqual(restored.projects[0].parts.map((p) => p.qty), [500, 500, 1]);
+  assert.deepEqual(restored.snapshots.oversized[0].project.parts, restored.projects[0].parts);
+  assert.deepEqual(decodeProject(JSON.stringify(oversized)).parts, restored.projects[0].parts);
+});
 import { purchaseCost } from '../public/ops-model.js';
 test('whole-sheet and whole-roll pricing uses actual nesting and flags unmatched sheets', () => {
   const base = {

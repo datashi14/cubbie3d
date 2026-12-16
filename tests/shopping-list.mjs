@@ -97,6 +97,24 @@ test('short edging reels remain unresolved and hardware report uses current desi
   assert.equal(rows.find((r) => r.name.includes('runners')).quantity, 3);
 });
 
+test('buying lists allocate hardware on hand across cabinets before rounding purchases', () => {
+  const p = {
+    ...project([], { width: 2440, height: 1220 }),
+    modules: [makeModule('base', { id: 'left' }), makeModule('base', { id: 'right', x: 600 })],
+  };
+  const screws = (onHand) => {
+    const list = buildBuyingList(p, {
+      terms: { currency: 'USD' },
+      catalog: [{ sku: 'screw-7', name: 'Screws', onHand, packQty: 10, packPrice: 40 }],
+    });
+    return list.rows.find((r) => r.name === 'Carcass screw');
+  };
+  const enough = screws(100);
+  assert.deepEqual([enough.have, enough.quantity, enough.packs, enough.total], [16, 0, 0, 0]);
+  const short = screws(9);
+  assert.deepEqual([short.have, short.quantity, short.packs, short.total], [9, 7, 1, 40]);
+});
+
 test('local purchase quotes survive project and workspace exports with safe links', () => {
   const p = project([shopPart()]);
   const item = buildBuyingList(p).rows.find((r) => r.type === 'Sheet stock');

@@ -149,33 +149,38 @@ export function buildBuyingList(project, workspace = {}) {
       if (roll) row.savedQuote = stockQuote(roll.supplier, roll.height / 304.8, roll.price);
     }
   }
+  const catalog = workspace.catalog ?? [];
+  const fittings = new Map();
   for (const source of [...design.hardware, ...design.bought]) {
     const type = source.category ? 'Purchased item' : 'Hardware';
     const key = JSON.stringify([type, source.sku || normalized(source.name)]);
-    const row = obtain(type, key, source.name, 'ea');
-    row.quantity += source.qty;
-    if (allowSavedPrices && !row.savedQuote) {
-      const catalog = workspace.catalog ?? [];
-      const match =
-        (source.sku ? catalog.find((v) => matches(v.sku, source.sku)) : undefined) ??
-        catalog.find((v) => matches(v.name, source.name));
-      if (match && priced(match.packPrice) && match.packQty > 0)
-        row.savedQuote = stockQuote(
-          match.supplier,
-          Number(match.packQty),
-          Number(match.packPrice) * (1 - Number(match.discount ?? 0) / 100),
-        );
-    }
+    const article =
+      (source.sku ? catalog.find((v) => matches(v.sku, source.sku)) : undefined) ??
+      catalog.find((v) => matches(v.name, source.name));
+    const group = article ?? key;
+    if (!fittings.has(group)) fittings.set(group, { row: obtain(type, key, source.name, 'ea'), article });
+    fittings.get(group).row.quantity += source.qty;
+  }
+  for (const { row, article } of fittings.values()) {
+    if (!article) continue;
+    row.have = Math.min(row.quantity, priced(article.onHand) ? Math.floor(Number(article.onHand)) : 0);
+    row.quantity -= row.have;
+    if (allowSavedPrices && priced(article.packPrice) && article.packQty > 0)
+      row.savedQuote = stockQuote(
+        article.supplier,
+        Number(article.packQty),
+        Number(article.packPrice) * (1 - Number(article.discount ?? 0) / 100),
+      );
   }
   const list = [...items.values()].map((row) => {
     const verified = quotes.get(row.key);
     const quote = verified ? { ...verified, source: 'Local quote' } : (row.savedQuote ?? null);
-    const packs = quote && row.quantity > 0 ? packCount(row, quote) : null;
+    const packs = row.quantity <= 0 ? 0 : quote ? packCount(row, quote) : null;
     return {
       ...row,
       quote,
       packs,
-      total: packs == null ? null : money(packs * quote.price),
+      total: packs ? money(packs * quote.price) : packs,
       shortPack: Boolean(quote && packs == null && row.quantity > 0),
     };
   });

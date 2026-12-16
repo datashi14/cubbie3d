@@ -136,6 +136,7 @@ Supplier catalogue|Lieferantenkatalog|Catálogo de proveedores|Katalog dostawcó
 Customer offer|Kundenangebot|Presupuesto para el cliente|Oferta dla klienta|Proposta ao cliente|Предложение клиенту
 Bill of materials|Materialliste|Lista de materiales|Zestawienie materiałów|Lista de materiais|Ведомость материалов
 Estimate from|Berechnen aus|Calcular a partir de|Oblicz na podstawie|Calcular a partir de|Источник расчёта
+Design and manual parts|Entwurf und manuelle Teile|Diseño y piezas manuales|Projekt i elementy ręczne|Desenho e peças manuais|Проект и детали, добавленные вручную
 3D design|3D-Entwurf|Diseño 3D|Projekt 3D|Desenho 3D|3D-проект
 Cut plan|Zuschnittplan|Plano de corte|Plan rozkroju|Plano de corte|Карта раскроя
 Missing prices|Fehlende Preise|Precios pendientes|Brakujące ceny|Preços em falta|Отсутствующие цены

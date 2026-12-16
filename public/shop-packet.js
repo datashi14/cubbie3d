@@ -1,5 +1,6 @@
 import { buildProject } from './designer/model.js';
-import { workshopCards, workshopRows, workshopTable as table } from './designer/documents.js';
+import { workshopCards, workshopTable as table } from './designer/documents.js';
+import { reviewCutList } from './cut-list.js';
 import { optimize } from './optimizer.js';
 import { esc, partCode } from './ui.js';
 import { formatLength, getUnits, lengthWithUnit } from './units.js';
@@ -10,13 +11,14 @@ const dimensions = (...sizes) => sizes.map((v) => formatLength(v)).join(' × ') 
 
 export function prepareShopPacket(project, stock = []) {
   const design = buildProject(project);
-  const rows = workshopRows(project, design);
+  const review = reviewCutList(project, design);
+  const rows = review.stale ? review.rows : (project.parts ?? []);
   const plan = optimize(
     rows,
     project.settings,
     stock.filter((row) => row.sourceProjectId !== project.id),
   );
-  return { design, rows, plan };
+  return { design, rows, plan, review };
 }
 
 export function shopPacketHtml(project, packet, drawSheet) {
@@ -86,15 +88,22 @@ export function shopPacketHtml(project, packet, drawSheet) {
     ]) +
     '<h3>Parts to cut</h3>' +
     table(
-      ['ID', 'Part', 'Stock', 'Size', 'Qty', 'Edges T / R / B / L'],
-      rows.map((row) => [
-        code(row.id),
-        row.name,
-        row.material,
-        dimensions(row.width, row.height, ...(row.thickness ? [row.thickness] : [])),
-        row.qty ?? 1,
-        ['T', 'R', 'B', 'L'].filter((_, index) => row.edges?.[index]).join(' / ') || '—',
-      ]),
+      ['ID', 'Part', 'Stock', 'Size', 'Qty', 'Edges T / R / B / L', 'Shop note'],
+      rows.map((row) => {
+        return [
+          code(row.id),
+          row.name,
+          row.material,
+          dimensions(row.width, row.height, ...(row.thickness ? [row.thickness] : [])),
+          row.qty ?? 1,
+          ['T', 'R', 'B', 'L'].flatMap((edge, index) => {
+            if (!row.edges?.[index]) return [];
+            const band = row.edgeBands?.[index] || row.band;
+            return band ? edge + ' (' + band + ')' : edge;
+          }).join(' / ') || '—',
+          row.note || '—',
+        ];
+      }),
     ) +
     '</article>' +
     cuts +

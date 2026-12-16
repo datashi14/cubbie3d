@@ -10,7 +10,7 @@ import {
   verifyPantryLayouts,
   verifyBuyingList,
 } from './design-browser-check.mjs';
-import { verifyShopOutputs } from './shop-browser-check.mjs';
+import { verifyCutReview, verifyShopOutputs } from './shop-browser-check.mjs';
 import { verifyCatalog } from './catalog-browser-check.mjs';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -110,6 +110,7 @@ try {
     ...(process.env.CUBBIE_BROWSER ? { executablePath: process.env.CUBBIE_BROWSER } : {}),
   });
   await verifyShopOutputs(browser, url);
+  await verifyCutReview(browser, url);
   await verifyUnits(browser, url);
   await verifyDesign(browser, url);
   await verifyDrawerPantry(browser, url);

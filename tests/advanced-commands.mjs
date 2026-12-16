@@ -102,6 +102,46 @@ test('read-only reports use the current draft and browser stock records', () => 
   assert.equal(mixed.changed, true);
   assert.ok(!mixed.reports[0].content.includes('<script>'));
 });
+
+test('assistant cut-plan export waits for updated design dimensions and keeps reviewed grain locks', () => {
+  const project = applyCommands(desk(), [cmd('generate_cut_list')]);
+  const action = cmd('generate_report', { kind: 'cut_plan' });
+  assert.ok(JSON.parse(executeCommands(project, [action]).reports[0].content).placed > 1);
+  const edited = applyCommands(project, [cmd('edit_cabinet', { id: 'a', width: 750 })]);
+  assert.throws(() => executeCommands(edited, [action]), /Cut list is out of date/);
+  const back = edited.parts.find((part) => part.id === 'a:back');
+  const refreshed = executeCommands(edited, [
+    cmd('edit_part', { id: back.id, rotate: false }),
+    cmd('generate_cut_list'),
+    action,
+  ]);
+  const placements = JSON.parse(refreshed.reports[0].content).sheets.flatMap((s) => s.placements);
+  assert.equal(placements.find((part) => part.id === back.id).rotate, false);
+});
+
+test('a mixed-job estimate includes manual parts, panels, hardware and purchased items once', () => {
+  const p = desk();
+  p.modules[0].appliance = 'Sink';
+  p.parts[0].material = 'Manual board';
+  p.parts[0].band = 'Manual edging';
+  const generated = applyCommands(p, [cmd('generate_cut_list')]);
+  const workspace = {
+    terms: { currency: 'USD' },
+    stock: [{ kind: 'sheet', name: 'Manual board', width: 1000, height: 1000, price: 100 }],
+  };
+  const estimate = (project, id) => JSON.parse(
+    executeCommands(project, [cmd('generate_report', { kind: 'estimate', ...(id ? { id } : {}) })], workspace)
+      .reports[0].content,
+  );
+  const mixed = estimate(generated);
+  assert.equal(mixed.rows.find((row) => row.name === 'Manual board').total, 3);
+  assert.equal(mixed.rows.find((row) => row.name === 'Manual edging').quantity, 0.1);
+  const cabinet = estimate(generated, 'a');
+  assert.deepEqual(mixed.rows.filter((row) => !row.name.startsWith('Manual ')), cabinet.rows);
+  assert.equal(mixed.rows.find((row) => row.name === 'Carcass screw').quantity, 8);
+  assert.equal(mixed.rows.find((row) => row.name === 'Sink').quantity, 1);
+  assert.ok(mixed.missing.some((row) => row.name === 'Sink'));
+});
 test('validate generated geometry and reject unsupported fields in whole atomic edit batches', () => {
   const p = desk();
   for (const action of [

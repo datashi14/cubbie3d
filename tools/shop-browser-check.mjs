@@ -15,8 +15,9 @@ async function download(page, selector) {
   assert.equal(await file.failure(), null);
   return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) };
 }
-async function documentWindow(page, selector) {
-  const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator(selector).click()]);
+async function documentWindow(page, selector, confirmation) {
+  if (confirmation) await page.locator(selector).click();
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator(confirmation ?? selector).click()]);
   await popup.locator('article').first().waitFor();
   assert.equal(await popup.getByRole('button', { name: 'Print / Save PDF' }).count(), 1);
   const rendered = await popup.pdf({ preferCSSPageSize: true, printBackground: true });
@@ -125,7 +126,7 @@ export async function verifyShopOutputs(browser, url) {
     await page.locator('[name=handle]').selectOption('knob');
     await page.getByRole('button', { name: 'Apply changes', exact: true }).click();
     await page.locator('[data-nav=planner]').click();
-    const shop = await documentWindow(page, '#shop-packet');
+    const shop = await documentWindow(page, '#shop-packet', 'dialog[open] button[type=submit]');
     assert.ok(shop.pages > 3);
     await shop.popup.getByRole('heading', { name: 'Mark, drill and glue' }).waitFor();
     await shop.popup.getByText('Dry-fit and assemble', { exact: true }).waitFor();
@@ -141,5 +142,80 @@ export async function verifyShopOutputs(browser, url) {
     );
   } finally {
     await context.close();
+  }
+}
+
+export async function verifyCutReview(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1400, height: 960 } });
+  page.setDefaultTimeout(8000);
+  const dialog = page.locator('dialog[open]');
+  const submit = () => dialog.locator('button[type=submit]').click();
+  const nav = (view) => page.locator('[data-nav=' + view + ']').click();
+  const row = (name) => page.locator('.part-panel tbody tr').filter({ hasText: name });
+  try {
+    await page.goto(url + '/#planner');
+    await page.locator('#turn-parts').click();
+    await dialog.locator('[name=mode]').selectOption('off');
+    await submit();
+    await page.evaluate(() => { window.print = () => {}; });
+    await page.locator('#print').click();
+    const [packet] = await Promise.all([page.waitForEvent('popup'), page.locator('#shop-packet').click()]);
+    await packet.getByRole('heading', { name: 'Parts to cut', exact: true }).waitFor();
+    assert.ok(await page.locator('#print-area .sheet-drawing').count());
+    assert.equal(await packet.locator('.sheet-drawing').count(), await page.locator('#print-area .sheet-drawing').count());
+    const placements = (locator) => locator.evaluateAll((parts) => parts.map((part) => [
+      part.dataset.pick,
+      ...['x', 'y', 'width', 'height'].map((key) => part.querySelector(':scope > rect').getAttribute(key)),
+    ]));
+    assert.deepEqual(await placements(packet.locator('.map-piece')), await placements(page.locator('#print-area .map-piece')));
+    await packet.close();
+
+    await page.locator('#new-project').click();
+    await dialog.locator('[name=name]').fill('Cut review base');
+    await dialog.locator('[name=layout]').selectOption('base');
+    await submit();
+    await page.locator('#ds-props [name=width]').fill('750');
+    await page.locator('[data-d=send]').click();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    assert.equal(await page.locator('#ds-props [name=width]').inputValue(), '750');
+    await page.locator('[data-d=send]').click();
+    await submit();
+    await row('Shelf 1.1').getByText(/714 ×/).waitFor();
+    await row('Shelf 1.1').getByRole('button', { name: /Edit/ }).click();
+    await dialog.locator('[name=band0]').fill('Oak tape');
+    await dialog.locator('[name=note]').fill('Show face up');
+    await submit();
+    await page.locator('#add').click();
+    await dialog.locator('[name=name]').fill('Test jig');
+    await submit();
+    await page.getByRole('heading', { name: 'Material required' }).waitFor();
+    await row('Test jig').locator('td').first().click();
+    assert.match(await row('Test jig').getAttribute('class'), /selected/);
+    await row('Test jig').getByRole('button', { name: 'Edit Test jig' }).click();
+    await dialog.locator('[name=qty]').fill('2');
+    await submit();
+    assert.equal(await row('Test jig').locator('td').nth(3).innerText(), '2');
+    await nav('designer');
+    await page.locator('#ds-props [name=width]').fill('800');
+    await page.locator('#ds-props button[type=submit]').click();
+    await nav('planner');
+    await page.getByRole('alert').filter({ hasText: '8 changed' }).waitFor();
+    assert.equal(await page.locator('#print').isDisabled(), true);
+    assert.equal(await page.locator('#csv').isDisabled(), true);
+    await page.locator('#update-cut-list').click();
+    await row('Shelf 1.1').getByText(/764 ×/).waitFor();
+    assert.equal(await row('Test jig').locator('td').nth(3).innerText(), '2');
+    const csv = await download(page, '#csv');
+    assert.match(csv.bytes.toString(), /Shelf 1\.1[^\n]*"764"[^\n]*"Oak tape"[^\n]*"Show face up"/);
+    const [updated] = await Promise.all([page.waitForEvent('popup'), page.locator('#shop-packet').click()]);
+    await updated.getByText('Show face up', { exact: true }).waitFor();
+    assert.match(await updated.getByText('Show face up', { exact: true }).locator('..').innerText(), /764.*Oak tape/);
+    await updated.close();
+    await row('Test jig').getByRole('button', { name: 'Remove Test jig' }).click();
+    await submit();
+    await row('Test jig').waitFor({ state: 'detached' });
+    console.log('PASS matching print layouts, pending size confirmation, stale cut list refresh and placed part controls');
+  } finally {
+    await page.close();
   }
 }

@@ -11,11 +11,9 @@ import {
   standardOffcuts,
   uid,
   materialKey,
-  purchaseCost,
   collectOffcuts,
   allocateBands,
   parseCatalog,
-  costJob,
   defaultOption,
   makeProposal,
 } from './ops-model.js';
@@ -36,7 +34,7 @@ import {
 import { documentHtml, printProposal, languages } from './ops-proposal.js';
 import { buildProject } from './designer/model.js';
 import { createView } from './designer/view.js';
-import { optimize } from './optimizer.js';
+import { estimateCost, estimateInputs, estimateSource } from './ops-estimate.js';
 import { decodeProject, backupWorkspace, decodeWorkspace } from './ops-backup.js';
 export { mountSharedProposal } from './ops-proposal.js';
 
@@ -181,12 +179,6 @@ function configureRule(ctx, render) {
     },
   );
 }
-const summary = (ctx, source) => {
-  const geometry = buildProject(ctx.project);
-  return source === 'design'
-    ? { parts: geometry.parts, hardware: geometry.hardware, bought: geometry.bought }
-    : { parts: ctx.project.parts || [], hardware: [], bought: [] };
-};
 function bandTable(ctx) {
   const band = ctx.project.settings?.band || '';
   const allocation = allocateBands(ctx.project.parts || [], ctx.state.stock, 10, band);
@@ -522,53 +514,47 @@ function offerPage(ctx, proposal) {
   );
 }
 function costData(ctx, u) {
-  const terms = ctx.state.terms;
-  const bom = summary(ctx, ctx.project.costSource || (ctx.project.modules?.length ? 'design' : 'plan'));
-  if (u.module && u.tab === 'bill')
-    for (const k of ['parts', 'bought', 'hardware']) bom[k] = bom[k].filter((x) => x.moduleId === u.module);
-  return costJob({
-    ...bom,
-    stock: ctx.state.stock,
-    catalog: ctx.state.catalog,
-    terms,
-    settings: ctx.project.settings,
-  });
+  const inputs = estimateInputs(ctx.project, { moduleId: u.tab === 'bill' ? u.module : '' });
+  return estimateCost(ctx.project, inputs, ctx.state);
 }
 function projectProposal(ctx) {
   const p = ctx.project,
     s = ctx.state,
     t = s.terms,
-    offer = p.offer;
-  const bom = summary(ctx, p.costSource || (p.modules?.length ? 'design' : 'plan'));
-  const job = (src, basis) => {
-    const base = costJob({ ...src, terms: t, catalog: s.catalog, stock: s.stock, settings: p.settings });
-    if (basis !== 'stock') return base;
-    const plan = optimize(
-      src.parts,
-      p.settings,
-      s.stock.filter((row) => row.sourceProjectId !== p.id),
-    );
-    return purchaseCost(base, plan, s.stock);
+    offer = p.offer,
+    design = buildProject(p);
+  const bom = estimateInputs(p, { design });
+  const sheetOrBand = (row) => row.category === 'Board' || row.category === 'Band';
+  const group = (name, key, rows) => {
+    return {
+      category: name,
+      key,
+      name,
+      total: rows.reduce((total, row) => total + (row.total ?? 0), 0),
+      pending: rows.some((row) => row.total == null),
+    };
   };
   const compiled = makeProposal(p.name, { rows: [], missing: [] }, [], offer, t);
   for (const option of offer.options.slice(0, 4)) {
-    let cost;
+    let cost = estimateCost(p, bom, s, option.purchasing);
     if (option.display === 'module' && bom.parts.some((r) => r.moduleId)) {
-      const groups = (p.modules || []).map((m) => {
-        const src = Object.fromEntries(
-          Object.entries(bom).map(([k, rows]) => [k, rows.filter((r) => r.moduleId === m.id)]),
-        );
-        const c = job(src, option.purchasing);
-        return {
-          category: m.name,
-          key: m.id,
-          name: m.name,
-          total: c.subtotal,
-          pending: c.missing.length > 0,
-        };
+      const wholeStock = option.purchasing === 'stock';
+      const inputsByCabinet = new Map((p.modules || []).map((m) => [m.id, { name: m.name, inputs: {} }]));
+      for (const [type, rows] of Object.entries(bom)) {
+        for (const row of rows) {
+          const cabinetId = inputsByCabinet.has(row.moduleId) ? row.moduleId : null;
+          if (!inputsByCabinet.has(cabinetId)) inputsByCabinet.set(cabinetId, { name: 'Manual parts', inputs: {} });
+          const { inputs } = inputsByCabinet.get(cabinetId);
+          (inputs[type] ??= []).push(row);
+        }
+      }
+      const groups = [...inputsByCabinet].map(([key, { name, inputs }]) => {
+        const rows = estimateCost(p, inputs, s).rows;
+        return group(name, key, wholeStock ? rows.filter((row) => !sheetOrBand(row)) : rows);
       });
+      if (wholeStock) groups.push(group('Shared sheets and edging', null, cost.rows.filter(sheetOrBand)));
       cost = { rows: groups, missing: groups.filter((r) => r.pending) };
-    } else cost = job(bom, option.purchasing);
+    }
     const each = makeProposal(
       p.name,
       cost,
@@ -586,7 +572,7 @@ function projectProposal(ctx) {
     document.body.append(canvas);
     let view;
     try {
-      view = createView(canvas, buildProject(p), { photo: true });
+      view = createView(canvas, design, { photo: true });
       compiled.designImage = canvas.toDataURL('image/jpeg', 0.8);
     } finally {
       view?.dispose();
@@ -598,13 +584,12 @@ function projectProposal(ctx) {
 function costsHtml(ctx, u) {
   const { project, state } = ctx,
     t = state.terms,
-    cost = costData(ctx, u),
     o = project.offer;
-  const choose = project.costSource || (project.modules?.length ? 'design' : 'plan');
+  const choose = estimateSource(project);
   const tools =
     '<div class="op-tools">' +
-    select('source', 'Estimate from', mapping({ design: 'Cabinet design', plan: 'Cut list' }, choose)) +
-    (choose === 'design' && u.tab === 'bill'
+    select('source', 'Estimate from', mapping({ combined: 'Design and manual parts', design: 'Cabinet design', plan: 'Cut list' }, choose)) +
+    (choose !== 'plan' && project.modules?.length && u.tab === 'bill'
       ? select(
           'module',
           'Scope',
@@ -616,7 +601,8 @@ function costsHtml(ctx, u) {
   let body;
   if (u.tab === 'catalog') body = catalogHtml(ctx);
   else if (u.tab === 'proposal') body = offerPage(ctx, projectProposal(ctx));
-  else
+  else {
+    const cost = costData(ctx, u);
     body =
       '<div class="op-statrow">' +
       stat('Priced subtotal', cash(cost.subtotal, t.currency)) +
@@ -640,6 +626,7 @@ function costsHtml(ctx, u) {
         ),
         tools,
       );
+  }
   return (
     top('Costing & offers', project.name, button('terms', 'Workshop settings'), true) +
     tabs({ bill: 'Job estimate', catalog: 'Supplier catalogue', proposal: 'Customer offer' }, u.tab) +

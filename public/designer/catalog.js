@@ -66,7 +66,7 @@ export function createRoomLayout(key, dimensions = {}) {
       ? [
           ['bedReference', (right - 1600) / 2, 60, 0],
           ['chest', right - 850, 220, 0],
-          ['wardrobe', 0, front - 1400, 270],
+          ['wardrobe', 0, front - 2100, 270],
         ]
       : [
           ['sofaReference', (right - 2250) / 2, front - 1020, 180],
