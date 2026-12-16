@@ -39,6 +39,8 @@ The server sends the requested project context and editing tools to the configur
 
 ## Development and tracking
 
+Start with the [product review checklist on GitHub](https://github.com/datashi14/cubbie3d/issues/12) or use the [repository checklist](docs/ROADMAP.md#product-review-checklist). The [December 2026 review PDF](docs/reviews/2026-12-15-product-review.pdf) includes reproducible examples and a mobile design concept. R01–R05 cover matching shop outputs, protecting edits, restoring part controls and keeping backups available.
+
 The [feature tracker](docs/ROADMAP.md) breaks the build into subtasks, links implementation issues, and identifies work that needs shop or model validation. The [GitHub issue index](https://github.com/datashi14/cubbie3d/issues/1) tracks those areas. A [board setup helper](docs/github-board.md) populates a native GitHub Project using a project-authorized login.
 
 ```sh
